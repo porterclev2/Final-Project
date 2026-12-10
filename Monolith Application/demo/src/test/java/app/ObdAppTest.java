@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -30,6 +32,12 @@ public class ObdAppTest {
 
     private Path sessionsDir() {
         return tempDir.resolve("sessions");
+    }
+
+    private int savedCount(String output) {
+        Matcher saved = Pattern.compile("Saved (\\d+)").matcher(output);
+        assertTrue(saved.find(), output);
+        return Integer.parseInt(saved.group(1));
     }
 
     private AppRunner start() throws Exception {
@@ -151,9 +159,10 @@ public class ObdAppTest {
         app.connectSimulated();
         app.send("3");
         app.waitFor("Recording session ");
-        Thread.sleep(300);
+        Thread.sleep(1200);
         app.send("4");
-        app.waitFor("Saved 5 readings");
+        int count = savedCount(app.waitFor(" readings"));
+        assertTrue(count >= 5 && count % 5 == 0, "saved " + count + " readings");
         assertEquals(1, Files.list(sessionsDir()).count());
     }
 
@@ -163,9 +172,10 @@ public class ObdAppTest {
         app.connectSimulated();
         app.send("3");
         app.waitFor("Recording session ");
-        Thread.sleep(300);
+        Thread.sleep(1200);
         app.send("0");
-        app.waitFor("Saved 5 readings");
+        int count = savedCount(app.waitFor(" readings"));
+        assertTrue(count >= 5 && count % 5 == 0, "saved " + count + " readings");
         app.waitFor("Goodbye");
         assertEquals(1, Files.list(sessionsDir()).count());
     }

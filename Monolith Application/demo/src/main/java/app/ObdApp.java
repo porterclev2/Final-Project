@@ -13,7 +13,6 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.OptionalDouble;
 import java.util.Scanner;
 import java.util.TreeMap;
 import java.util.stream.Stream;
@@ -21,6 +20,9 @@ import java.util.stream.Stream;
 import model.Reading;
 import model.SensorType;
 import model.Session;
+import monitor.LiveMonitor;
+import monitor.ReadingListener;
+import monitor.SessionRecorder;
 import obd.ConnectionFactory;
 import obd.DtcDictionary;
 import obd.Elm327Adapter;
@@ -33,8 +35,8 @@ public class ObdApp {
     private static VehicleDataSource source;
     private static DtcDictionary dtcDictionary;
     private static List<Session> sessions;
-    private static volatile Session recording;
-    private static Thread recordThread;
+    private static LiveMonitor monitor;
+    private static SessionRecorder recorder;
 
     public static void main(String[] args) {
         scanner = new Scanner(System.in);
@@ -42,8 +44,8 @@ public class ObdApp {
         source = null;
         dtcDictionary = new DtcDictionary();
         sessions = Collections.synchronizedList(new ArrayList<>());
-        recording = null;
-        recordThread = null;
+        monitor = null;
+        recorder = null;
         loadSessions();
         while (true) {
             System.out.println();
@@ -58,7 +60,7 @@ public class ObdApp {
             System.out.println("0. Exit");
             System.out.print("Choose: ");
             if (!scanner.hasNextLine()) {
-                if (recording != null) {
+                if (recorder != null) {
                     stopRecording();
                 }
                 disconnect();
@@ -74,7 +76,7 @@ public class ObdApp {
                 case "7" -> showSummary();
                 case "8" -> readCodes();
                 case "0" -> {
-                    if (recording != null) {
+                    if (recorder != null) {
                         stopRecording();
                     }
                     disconnect();
@@ -98,6 +100,8 @@ public class ObdApp {
             connection = ConnectionFactory.create(name);
             source = new Elm327Adapter(connection);
             source.initialize();
+            monitor = new LiveMonitor(source);
+            monitor.start();
             System.out.println("Connected to " + name);
         } catch (RuntimeException | LinkageError e) {
             System.out.println("No adapter found. Check ignition, adapter and that no phone is connected ("
@@ -116,6 +120,7 @@ public class ObdApp {
         }
         connection = null;
         source = null;
+        monitor = null;
     }
 
     private static void showDashboard() {
@@ -124,44 +129,37 @@ public class ObdApp {
             return;
         }
         System.out.println("Live dashboard. Press Enter to stop.");
-        Thread dashboard = new Thread(() -> {
-            while (!Thread.currentThread().isInterrupted()) {
+        ReadingListener dashboard = new ReadingListener() {
+            @Override
+            public void onReadings(List<Reading> readings) {
                 StringBuilder line = new StringBuilder();
-                try {
-                    for (SensorType sensor : SensorType.values()) {
-                        OptionalDouble value = source.readSensor(sensor);
-                        String label = switch (sensor) {
-                            case SPEED -> "Speed";
-                            case RPM -> "RPM";
-                            case COOLANT_TEMP -> "Coolant";
-                            case THROTTLE -> "Throttle";
-                            case FUEL_LEVEL -> "Fuel";
-                        };
-                        line.append(label).append(' ')
-                                .append(value.isPresent() ? String.format("%.0f", value.getAsDouble()) : "--")
-                                .append(' ').append(sensor.unit()).append("  ");
+                for (SensorType sensor : SensorType.values()) {
+                    String label = switch (sensor) {
+                        case SPEED -> "Speed";
+                        case RPM -> "RPM";
+                        case COOLANT_TEMP -> "Coolant";
+                        case THROTTLE -> "Throttle";
+                        case FUEL_LEVEL -> "Fuel";
+                    };
+                    String value = "--";
+                    for (Reading reading : readings) {
+                        if (reading.sensor() == sensor) {
+                            value = String.format("%.0f", reading.value());
+                        }
                     }
-                } catch (RuntimeException e) {
-                    System.out.println("Disconnected");
-                    return;
+                    line.append(label).append(' ').append(value).append(' ').append(sensor.unit()).append("  ");
                 }
                 System.out.println(line.toString().trim());
-                try {
-                    Thread.sleep(1000);
-                } catch (InterruptedException e) {
-                    return;
-                }
             }
-        });
-        dashboard.setDaemon(true);
-        dashboard.start();
+
+            @Override
+            public void onDisconnected() {
+                System.out.println("Disconnected");
+            }
+        };
+        monitor.addListener(dashboard);
         scanner.nextLine();
-        dashboard.interrupt();
-        try {
-            dashboard.join();
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
+        monitor.removeListener(dashboard);
     }
 
     private static void startRecording() {
@@ -169,61 +167,28 @@ public class ObdApp {
             System.out.println("Not connected. Choose Connect first");
             return;
         }
-        if (recording != null) {
+        if (recorder != null) {
             System.out.println("Already recording");
             return;
         }
         Session session = new Session(LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss")),
                 Instant.now());
-        recording = session;
-        recordThread = new Thread(() -> {
-            while (recording == session) {
-                Instant now = Instant.now();
-                try {
-                    for (SensorType sensor : SensorType.values()) {
-                        OptionalDouble value = source.readSensor(sensor);
-                        if (value.isPresent()) {
-                            session.add(new Reading(now, sensor, value.getAsDouble()));
-                        }
-                    }
-                } catch (RuntimeException e) {
-                    if (recording != session) {
-                        return;
-                    }
-                    recording = null;
-                    sessions.add(session);
-                    saveSession(session);
-                    System.out.println("Disconnected, partial session saved (" + session.size() + " readings)");
-                    return;
-                }
-                try {
-                    Thread.sleep(1000);
-                } catch (InterruptedException e) {
-                    return;
-                }
-            }
-        });
-        recordThread.setDaemon(true);
-        recordThread.start();
+        recorder = new SessionRecorder(session, ObdApp::saveSession);
+        monitor.addListener(recorder);
         System.out.println("Recording session " + session.getName());
     }
 
     private static void stopRecording() {
-        Session session = recording;
-        if (session == null) {
+        if (recorder == null) {
             System.out.println("Not recording");
             return;
         }
-        recording = null;
-        recordThread.interrupt();
-        try {
-            recordThread.join();
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
+        if (monitor != null) {
+            monitor.removeListener(recorder);
         }
-        sessions.add(session);
-        saveSession(session);
-        System.out.println("Saved " + session.size() + " readings");
+        int count = recorder.stop();
+        recorder = null;
+        System.out.println("Saved " + count + " readings");
     }
 
     private static void importCsv() {

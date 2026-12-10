@@ -5,15 +5,23 @@ autonumber
 
 actor Driver
 participant ObdApp as UI
+participant "dashboard listener\n(anonymous ReadingListener)" as D
+participant LiveMonitor as M
 participant Elm327Adapter as A
 
 Driver -> UI : choose "Dashboard"
+UI -> D ** : new ReadingListener() {...}
+UI -> M : addListener(listener)
 loop every 1 second until Enter
-  loop each SensorType
-    UI -> A : readSensor(type)
-    A --> UI : value
-  end
-  UI --> Driver : print "Speed 60 km/h  RPM 2100 ..."
+  M -> A : readSensor(type) for each SensorType
+  A --> M : values
+  M -> D : onReadings(readings)
+  D --> Driver : print "Speed 60 km/h  RPM 2100 ..." ("--" if missing)
+end
+opt connection drops
+  M -> D : onDisconnected()
+  D --> Driver : "Disconnected"
 end
 Driver -> UI : press Enter
+UI -> M : removeListener(listener)
 @enduml

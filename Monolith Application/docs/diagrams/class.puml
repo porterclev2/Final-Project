@@ -7,7 +7,7 @@ skinparam legendBackgroundColor #FFFFFF
 hide empty members
 left to right direction
 set separator none
-title Step 4: Elm327Adapter (Adapter)
+title Step 5: LiveMonitor (Observer)
 
 package app {
   class ObdApp {
@@ -16,8 +16,8 @@ package app {
     -{static} VehicleDataSource source
     -{static} DtcDictionary dtcDictionary
     -{static} List<Session> sessions
-    -{static} Session recording
-    -{static} Thread recordThread
+    -{static} LiveMonitor monitor
+    -{static} SessionRecorder recorder
     +{static} main(String[] args)
     -{static} connect()
     -{static} disconnect()
@@ -69,6 +69,29 @@ package obd {
   }
 }
 
+package monitor {
+  class LiveMonitor {
+    -VehicleDataSource source
+    -List<ReadingListener> listeners
+    -Thread thread
+    +start()
+    +stop()
+    +addListener(ReadingListener listener)
+    +removeListener(ReadingListener listener)
+    -poll() : boolean
+  }
+  interface ReadingListener {
+    +onReadings(List<Reading> readings)
+    +onDisconnected()
+  }
+  class SessionRecorder {
+    -Session session
+    -Consumer<Session> saver
+    -boolean stopped
+    +stop() : int
+  }
+}
+
 package model {
   class Session {
     -String name
@@ -112,4 +135,11 @@ ObdApp --> VehicleDataSource
 ObdApp --> DtcDictionary
 VehicleDataSource <|.. Elm327Adapter
 Elm327Adapter --> ObdConnection
+ObdApp --> LiveMonitor
+ObdApp --> SessionRecorder
+ObdApp ..> ReadingListener : dashboard
+LiveMonitor --> VehicleDataSource
+LiveMonitor o-- "*" ReadingListener
+ReadingListener <|.. SessionRecorder
+SessionRecorder --> Session
 @enduml

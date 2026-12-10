@@ -5,27 +5,31 @@ autonumber
 
 actor Driver
 participant ObdApp as UI
-participant "recordThread" as T
+participant LiveMonitor as M
 participant Elm327Adapter as A
-participant Session as S
+participant SessionRecorder as R
 
 Driver -> UI : choose "Start Recording"
-UI -> S ** : new Session()
-UI -> T ** : start polling thread
+UI -> R ** : new SessionRecorder(new Session, ObdApp::saveSession)
+UI -> M : addListener(recorder)
 loop every 1 second
   loop each SensorType
-    T -> A : readSensor(type)
-    A --> T : value
+    M -> A : readSensor(type)
+    A --> M : value, or empty if unsupported
   end
-  T -> S : add(reading)
+  M -> R : onReadings(readings)
+  R -> R : session.add(reading)
 end
 alt driver stops
   Driver -> UI : choose "Stop Recording"
-  UI -> T : stop and join
-  UI -> UI : sessions.add(session)\nsaveSession(session)
+  UI -> M : removeListener(recorder)
+  UI -> R : stop()
+  R -> UI : saver.accept(session)\n(saveSession)
+  R --> UI : reading count
   UI --> Driver : "Saved N readings"
 else connection drops
-  T -> UI : saveSession(session)
-  T --> Driver : "Disconnected, partial session saved"
+  M -> R : onDisconnected()
+  R -> UI : saver.accept(session)\n(saveSession)
+  R --> Driver : "Disconnected, partial session saved"
 end
 @enduml

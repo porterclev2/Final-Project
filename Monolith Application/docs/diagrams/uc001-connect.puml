@@ -9,6 +9,7 @@ participant ConnectionFactory as CF
 participant Elm327Adapter as A
 participant BleObdConnection as C
 participant "Veepeak\nOBDCheck BLE+" as V
+participant LiveMonitor as M
 
 Driver -> UI : choose "Connect"
 UI -> CF : scanDevices()
@@ -30,6 +31,7 @@ alt adapter found
   C --> A : "ELM327 v1.5"
   A -> C : send("ATE0")
   A -> C : send("ATSP0")
+  UI -> M : start()
   UI --> Driver : "Connected"
 else no adapter found
   UI --> Driver : "No adapter found. Check ignition,\nadapter and that no phone is connected"
