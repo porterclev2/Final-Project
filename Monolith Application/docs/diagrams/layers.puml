@@ -10,6 +10,7 @@ actor Driver
 
 package "Application JAR" {
   component "app\nObdApp, BleObdReader" as APP
+  component "obd\nConnectionFactory,\nBleObdConnection" as Obd
   component "model\nSession, Reading, SensorType" as Model
 }
 
@@ -17,6 +18,7 @@ node "OBD-II Adapter" as Adapter
 database "sessions/*.csv" as Files
 
 Driver --> APP
-APP --> Adapter
+APP --> Obd
+Obd --> Adapter
 APP --> Files
 @enduml

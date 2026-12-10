@@ -20,6 +20,7 @@ import java.util.stream.Stream;
 import model.Reading;
 import model.SensorType;
 import model.Session;
+import obd.ConnectionFactory;
 
 public class ObdApp {
     private static Scanner scanner;
@@ -75,15 +76,14 @@ public class ObdApp {
     }
 
     private static void connect() {
+        System.out.println("Devices: " + String.join(", ", ConnectionFactory.scanDevices()));
         System.out.print("Device name (VEEPEAK or SIMULATED): ");
         String name = scanner.nextLine().trim();
         if (name.isEmpty()) {
             name = "VEEPEAK";
         }
-        BleObdReader newReader = new BleObdReader();
         try {
-            newReader.connect(name);
-            reader = newReader;
+            reader = new BleObdReader(ConnectionFactory.create(name));
             System.out.println("Connected to " + name);
         } catch (RuntimeException | LinkageError e) {
             System.out.println("No adapter found. Check ignition, adapter and that no phone is connected ("

@@ -73,6 +73,15 @@ public class ObdAppTest {
     }
 
     @Test
+    public void testConnectListsDevices() throws Exception {
+        start();
+        app.send("1");
+        String seen = app.waitFor("Device name (VEEPEAK or SIMULATED): ");
+        String devices = seen.substring(seen.indexOf("Devices: ")).lines().findFirst().orElse("");
+        assertTrue(devices.endsWith("SIMULATED"), devices);
+    }
+
+    @Test
     public void testShowDashboardRequiresConnection() throws Exception {
         start();
         app.send("2");

@@ -5,22 +5,30 @@ autonumber
 
 actor Driver
 participant ObdApp as UI
+participant ConnectionFactory as CF
 participant BleObdReader as R
+participant BleObdConnection as C
 participant "Veepeak\nOBDCheck BLE+" as V
 
-Driver -> UI : choose "Connect", enter device name or "SIMULATED"
-UI -> R ** : new BleObdReader()
-UI -> R : connect(deviceName)
-alt deviceName is "SIMULATED"
-  R -> R : simulated = true
-  UI --> Driver : "Connected (simulated)"
-else adapter found
-  R -> V : BLE scan, connect, subscribe
-  R -> V : write "ATZ" + carriage return
-  V --> R : notifications "ELM327 v1.5" ... ">" prompt
+Driver -> UI : choose "Connect"
+UI -> CF : scanDevices()
+CF -> V : BLE scan
+V --> CF : advertisement "VEEPEAK"
+CF --> UI : device list (+ SIMULATED)
+alt adapter found
+  UI --> Driver : show devices
+  Driver -> UI : pick device
+  UI -> CF : create(device)
+  CF -> C ** : new BleObdConnection(peripheral)
+  C -> V : connect, subscribe to NOTIFY_UUID
+  CF --> UI : ObdConnection
+  UI -> R ** : new BleObdReader(connection)
+  R -> C : send("ATZ")
+  C -> V : write "ATZ" + carriage return to WRITE_UUID
+  V --> C : notifications "ELM327 v1.5" ... ">" prompt
+  C --> R : "ELM327 v1.5"
   UI --> Driver : "Connected"
 else no adapter found
-  R --> UI : exception
   UI --> Driver : "No adapter found. Check ignition,\nadapter and that no phone is connected"
 end
 @enduml

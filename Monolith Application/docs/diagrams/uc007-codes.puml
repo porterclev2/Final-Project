@@ -6,12 +6,12 @@ autonumber
 actor Driver
 participant ObdApp as UI
 participant BleObdReader as R
-participant "Veepeak\nOBDCheck BLE+" as V
+participant ObdConnection as C
 
 Driver -> UI : choose "Read Codes"
 UI -> R : readCodes()
-R -> V : write "03"
-V --> R : "43 03 01 00 00 00 00"
+R -> C : send("03")
+C --> R : "43 03 01 00 00 00 00"
 R --> UI : ["P0301"]
 loop each code
   UI -> R : describeCode(code)

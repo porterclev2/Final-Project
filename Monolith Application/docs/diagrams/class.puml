@@ -7,7 +7,7 @@ skinparam legendBackgroundColor #FFFFFF
 hide empty members
 left to right direction
 set separator none
-title Step 2: SensorType
+title Step 3: ObdConnection (Factory)
 
 package app {
   class ObdApp {
@@ -29,17 +29,31 @@ package app {
     -{static} readCodes()
   }
   class BleObdReader {
-    -{static} SERVICE_UUID : String
-    -{static} NOTIFY_UUID : String
-    -{static} WRITE_UUID : String
-    -Peripheral peripheral
-    -boolean simulated
-    -StringBuilder buffer
-    +connect(String deviceName)
+    -ObdConnection connection
     +read(SensorType sensor) : double
     +readCodes() : List<String>
     +describeCode(String code) : String
-    -send(String command) : String
+  }
+}
+
+package obd {
+  interface ObdConnection {
+    +send(String command) : String
+    +close()
+  }
+  class BleObdConnection {
+    -{static} SERVICE_UUID : String
+    -{static} WRITE_UUID : String
+    -{static} NOTIFY_UUID : String
+    -Peripheral peripheral
+    -StringBuilder buffer
+    -onNotify(byte[] data)
+  }
+  class SimulatedObdConnection
+  class ConnectionFactory {
+    +{static} SIMULATED : String
+    +{static} scanDevices() : List<String>
+    +{static} create(String device) : ObdConnection
   }
 }
 
@@ -79,4 +93,9 @@ ObdApp --> "*" Session
 Session *-- "*" Reading
 Reading --> SensorType
 BleObdReader ..> SensorType
+ObdApp ..> ConnectionFactory
+ConnectionFactory ..> ObdConnection : creates
+ObdConnection <|.. BleObdConnection
+ObdConnection <|.. SimulatedObdConnection
+BleObdReader --> ObdConnection
 @enduml

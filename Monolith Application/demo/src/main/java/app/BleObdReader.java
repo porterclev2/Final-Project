@@ -1,82 +1,23 @@
 package app;
 
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
-import org.simplejavable.Adapter;
-import org.simplejavable.BluetoothUUID;
-import org.simplejavable.Peripheral;
-
 import model.SensorType;
+import obd.ObdConnection;
 
 public class BleObdReader {
-    private static final String SERVICE_UUID = "0000fff0-0000-1000-8000-00805f9b34fb";
-    private static final String NOTIFY_UUID = "0000fff1-0000-1000-8000-00805f9b34fb";
-    private static final String WRITE_UUID = "0000fff2-0000-1000-8000-00805f9b34fb";
+    private final ObdConnection connection;
 
-    private Peripheral peripheral;
-    private boolean simulated;
-    private final StringBuilder buffer = new StringBuilder();
-
-    public void connect(String deviceName) {
-        if (deviceName.equalsIgnoreCase("SIMULATED")) {
-            simulated = true;
-            return;
-        }
-        if (!Adapter.isBluetoothEnabled()) {
-            throw new IllegalStateException("Bluetooth is off");
-        }
-        List<Adapter> adapters = Adapter.getAdapters();
-        if (adapters.isEmpty()) {
-            throw new IllegalStateException("No Bluetooth adapter");
-        }
-        Adapter adapter = adapters.get(0);
-        try {
-            adapter.scanFor(5000);
-        } catch (Exception e) {
-            throw new IllegalStateException("Scan failed: " + e.getMessage(), e);
-        }
-        for (Peripheral found : adapter.scanGetResults()) {
-            String identifier = found.getIdentifier();
-            if (identifier != null && identifier.toUpperCase().contains(deviceName.toUpperCase())) {
-                found.connect();
-                found.notify(new BluetoothUUID(SERVICE_UUID), new BluetoothUUID(NOTIFY_UUID), data -> {
-                    synchronized (buffer) {
-                        buffer.append(new String(data, StandardCharsets.US_ASCII));
-                        buffer.notifyAll();
-                    }
-                });
-                peripheral = found;
-                send("ATZ");
-                send("ATE0");
-                send("ATSP0");
-                return;
-            }
-        }
-        throw new IllegalStateException("No device named " + deviceName);
+    public BleObdReader(ObdConnection connection) {
+        this.connection = connection;
+        connection.send("ATZ");
+        connection.send("ATE0");
+        connection.send("ATSP0");
     }
 
     public double read(SensorType sensor) {
-        if (simulated) {
-            double t = System.currentTimeMillis() / 1000.0;
-            switch (sensor) {
-                case SPEED:
-                    return Math.round(60 + 20 * Math.sin(t / 10));
-                case RPM:
-                    return Math.round(2000 + 600 * Math.sin(t / 10));
-                case COOLANT_TEMP:
-                    return 90;
-                case THROTTLE:
-                    return Math.round(20 + 10 * Math.sin(t / 5));
-                default:
-                    return 62;
-            }
-        }
-        if (peripheral == null) {
-            throw new IllegalStateException("Not connected");
-        }
-        String response = send(sensor.pid()).replaceAll("\\s", "");
+        String response = connection.send(sensor.pid()).replaceAll("\\s", "");
         int start = response.indexOf("41" + sensor.pid().substring(2));
         if (start < 0) {
             return Double.NaN;
@@ -85,13 +26,7 @@ public class BleObdReader {
     }
 
     public List<String> readCodes() {
-        if (simulated) {
-            return List.of("P0301", "P0420");
-        }
-        if (peripheral == null) {
-            throw new IllegalStateException("Not connected");
-        }
-        String response = send("03").replaceAll("\\s", "");
+        String response = connection.send("03").replaceAll("\\s", "");
         List<String> codes = new ArrayList<>();
         int start = response.indexOf("43");
         if (start < 0) {
@@ -136,28 +71,6 @@ public class BleObdReader {
                 return "Evaporative emission system large leak detected";
             default:
                 return "Unknown code";
-        }
-    }
-
-    private String send(String command) {
-        synchronized (buffer) {
-            buffer.setLength(0);
-            peripheral.writeRequest(new BluetoothUUID(SERVICE_UUID), new BluetoothUUID(WRITE_UUID),
-                    (command + "\r").getBytes(StandardCharsets.US_ASCII));
-            long deadline = System.currentTimeMillis() + 5000;
-            while (buffer.indexOf(">") < 0) {
-                long remaining = deadline - System.currentTimeMillis();
-                if (remaining <= 0) {
-                    throw new IllegalStateException("Adapter did not respond to " + command);
-                }
-                try {
-                    buffer.wait(remaining);
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    throw new IllegalStateException("Interrupted while waiting for " + command);
-                }
-            }
-            return buffer.substring(0, buffer.indexOf(">")).trim();
         }
     }
 }
