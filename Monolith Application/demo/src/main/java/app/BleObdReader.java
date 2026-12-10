@@ -9,8 +9,13 @@ import org.simplejavable.BluetoothUUID;
 import org.simplejavable.Peripheral;
 
 public class BleObdReader {
+    private static final String SERVICE_UUID = "0000fff0-0000-1000-8000-00805f9b34fb";
+    private static final String NOTIFY_UUID = "0000fff1-0000-1000-8000-00805f9b34fb";
+    private static final String WRITE_UUID = "0000fff2-0000-1000-8000-00805f9b34fb";
+
     private Peripheral peripheral;
     private boolean simulated;
+    private final StringBuilder buffer = new StringBuilder();
 
     public void connect(String deviceName) {
         if (deviceName.equalsIgnoreCase("SIMULATED")) {
@@ -34,37 +39,16 @@ public class BleObdReader {
             String identifier = found.getIdentifier();
             if (identifier != null && identifier.toUpperCase().contains(deviceName.toUpperCase())) {
                 found.connect();
-                peripheral = found;
-                for (String command : new String[] {"ATZ", "ATE0", "ATSP0"}) {
-                    StringBuilder response = new StringBuilder();
-                    peripheral.notify(new BluetoothUUID("0000fff0-0000-1000-8000-00805f9b34fb"),
-                            new BluetoothUUID("0000fff1-0000-1000-8000-00805f9b34fb"), data -> {
-                                synchronized (response) {
-                                    response.append(new String(data, StandardCharsets.US_ASCII));
-                                    response.notifyAll();
-                                }
-                            });
-                    peripheral.writeRequest(new BluetoothUUID("0000fff0-0000-1000-8000-00805f9b34fb"),
-                            new BluetoothUUID("0000fff2-0000-1000-8000-00805f9b34fb"),
-                            (command + "\r").getBytes(StandardCharsets.US_ASCII));
-                    synchronized (response) {
-                        long deadline = System.currentTimeMillis() + 5000;
-                        while (response.indexOf(">") < 0) {
-                            long remaining = deadline - System.currentTimeMillis();
-                            if (remaining <= 0) {
-                                throw new IllegalStateException("Adapter did not respond to " + command);
-                            }
-                            try {
-                                response.wait(remaining);
-                            } catch (InterruptedException e) {
-                                Thread.currentThread().interrupt();
-                                throw new IllegalStateException("Interrupted while waiting for " + command);
-                            }
-                        }
+                found.notify(new BluetoothUUID(SERVICE_UUID), new BluetoothUUID(NOTIFY_UUID), data -> {
+                    synchronized (buffer) {
+                        buffer.append(new String(data, StandardCharsets.US_ASCII));
+                        buffer.notifyAll();
                     }
-                    peripheral.unsubscribe(new BluetoothUUID("0000fff0-0000-1000-8000-00805f9b34fb"),
-                            new BluetoothUUID("0000fff1-0000-1000-8000-00805f9b34fb"));
-                }
+                });
+                peripheral = found;
+                send("ATZ");
+                send("ATE0");
+                send("ATSP0");
                 return;
             }
         }
@@ -110,35 +94,7 @@ public class BleObdReader {
         if (peripheral == null) {
             throw new IllegalStateException("Not connected");
         }
-        StringBuilder reply = new StringBuilder();
-        peripheral.notify(new BluetoothUUID("0000fff0-0000-1000-8000-00805f9b34fb"),
-                new BluetoothUUID("0000fff1-0000-1000-8000-00805f9b34fb"), data -> {
-                    synchronized (reply) {
-                        reply.append(new String(data, StandardCharsets.US_ASCII));
-                        reply.notifyAll();
-                    }
-                });
-        peripheral.writeRequest(new BluetoothUUID("0000fff0-0000-1000-8000-00805f9b34fb"),
-                new BluetoothUUID("0000fff2-0000-1000-8000-00805f9b34fb"),
-                (pid + "\r").getBytes(StandardCharsets.US_ASCII));
-        synchronized (reply) {
-            long deadline = System.currentTimeMillis() + 5000;
-            while (reply.indexOf(">") < 0) {
-                long remaining = deadline - System.currentTimeMillis();
-                if (remaining <= 0) {
-                    throw new IllegalStateException("Adapter did not respond to " + pid);
-                }
-                try {
-                    reply.wait(remaining);
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    throw new IllegalStateException("Interrupted while waiting for " + pid);
-                }
-            }
-        }
-        peripheral.unsubscribe(new BluetoothUUID("0000fff0-0000-1000-8000-00805f9b34fb"),
-                new BluetoothUUID("0000fff1-0000-1000-8000-00805f9b34fb"));
-        String response = reply.substring(0, reply.indexOf(">")).replaceAll("\\s", "");
+        String response = send(pid).replaceAll("\\s", "");
         int start = response.indexOf("41" + pid.substring(2));
         if (start < 0) {
             return Double.NaN;
@@ -167,35 +123,7 @@ public class BleObdReader {
         if (peripheral == null) {
             throw new IllegalStateException("Not connected");
         }
-        StringBuilder reply = new StringBuilder();
-        peripheral.notify(new BluetoothUUID("0000fff0-0000-1000-8000-00805f9b34fb"),
-                new BluetoothUUID("0000fff1-0000-1000-8000-00805f9b34fb"), data -> {
-                    synchronized (reply) {
-                        reply.append(new String(data, StandardCharsets.US_ASCII));
-                        reply.notifyAll();
-                    }
-                });
-        peripheral.writeRequest(new BluetoothUUID("0000fff0-0000-1000-8000-00805f9b34fb"),
-                new BluetoothUUID("0000fff2-0000-1000-8000-00805f9b34fb"),
-                "03\r".getBytes(StandardCharsets.US_ASCII));
-        synchronized (reply) {
-            long deadline = System.currentTimeMillis() + 5000;
-            while (reply.indexOf(">") < 0) {
-                long remaining = deadline - System.currentTimeMillis();
-                if (remaining <= 0) {
-                    throw new IllegalStateException("Adapter did not respond to 03");
-                }
-                try {
-                    reply.wait(remaining);
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    throw new IllegalStateException("Interrupted while waiting for 03");
-                }
-            }
-        }
-        peripheral.unsubscribe(new BluetoothUUID("0000fff0-0000-1000-8000-00805f9b34fb"),
-                new BluetoothUUID("0000fff1-0000-1000-8000-00805f9b34fb"));
-        String response = reply.substring(0, reply.indexOf(">")).replaceAll("\\s", "");
+        String response = send("03").replaceAll("\\s", "");
         List<String> codes = new ArrayList<>();
         int start = response.indexOf("43");
         if (start < 0) {
@@ -240,6 +168,28 @@ public class BleObdReader {
                 return "Evaporative emission system large leak detected";
             default:
                 return "Unknown code";
+        }
+    }
+
+    private String send(String command) {
+        synchronized (buffer) {
+            buffer.setLength(0);
+            peripheral.writeRequest(new BluetoothUUID(SERVICE_UUID), new BluetoothUUID(WRITE_UUID),
+                    (command + "\r").getBytes(StandardCharsets.US_ASCII));
+            long deadline = System.currentTimeMillis() + 5000;
+            while (buffer.indexOf(">") < 0) {
+                long remaining = deadline - System.currentTimeMillis();
+                if (remaining <= 0) {
+                    throw new IllegalStateException("Adapter did not respond to " + command);
+                }
+                try {
+                    buffer.wait(remaining);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException("Interrupted while waiting for " + command);
+                }
+            }
+            return buffer.substring(0, buffer.indexOf(">")).trim();
         }
     }
 }
