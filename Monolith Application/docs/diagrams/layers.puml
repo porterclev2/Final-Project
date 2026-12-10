@@ -9,8 +9,8 @@ title Layers
 actor Driver
 
 package "Application JAR" {
-  component "app\nObdApp, BleObdReader" as APP
-  component "obd\nConnectionFactory,\nBleObdConnection" as Obd
+  component "app\nObdApp" as APP
+  component "obd\nElm327Adapter" as Obd
   component "model\nSession, Reading, SensorType" as Model
 }
 

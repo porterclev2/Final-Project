@@ -7,13 +7,14 @@ skinparam legendBackgroundColor #FFFFFF
 hide empty members
 left to right direction
 set separator none
-title Step 3: ObdConnection (Factory)
+title Step 4: Elm327Adapter (Adapter)
 
 package app {
   class ObdApp {
     -{static} Scanner scanner
     -{static} ObdConnection connection
-    -{static} BleObdReader reader
+    -{static} VehicleDataSource source
+    -{static} DtcDictionary dtcDictionary
     -{static} List<Session> sessions
     -{static} Session recording
     -{static} Thread recordThread
@@ -29,12 +30,6 @@ package app {
     -{static} showChart()
     -{static} showSummary()
     -{static} readCodes()
-  }
-  class BleObdReader {
-    -ObdConnection connection
-    +read(SensorType sensor) : double
-    +readCodes() : List<String>
-    +describeCode(String code) : String
   }
 }
 
@@ -57,6 +52,20 @@ package obd {
     -{static} Map<String, Peripheral> devices
     +{static} scanDevices() : List<String>
     +{static} create(String device) : ObdConnection
+  }
+  interface VehicleDataSource {
+    +initialize()
+    +readSensor(SensorType sensor) : OptionalDouble
+    +readTroubleCodes() : List<String>
+  }
+  class Elm327Adapter {
+    -ObdConnection connection
+    +initialize()
+    +readSensor(SensorType sensor) : OptionalDouble
+    +readTroubleCodes() : List<String>
+  }
+  class DtcDictionary {
+    +describe(String code) : String
   }
 }
 
@@ -91,15 +100,16 @@ package model {
   }
 }
 
-ObdApp --> BleObdReader
 ObdApp --> "*" Session
 Session *-- "*" Reading
 Reading --> SensorType
-BleObdReader ..> SensorType
 ObdApp ..> ConnectionFactory
 ObdApp --> ObdConnection
 ConnectionFactory ..> ObdConnection : creates
 ObdConnection <|.. BleObdConnection
 ObdConnection <|.. SimulatedObdConnection
-BleObdReader --> ObdConnection
+ObdApp --> VehicleDataSource
+ObdApp --> DtcDictionary
+VehicleDataSource <|.. Elm327Adapter
+Elm327Adapter --> ObdConnection
 @enduml

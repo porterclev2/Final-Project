@@ -6,7 +6,7 @@ autonumber
 actor Driver
 participant ObdApp as UI
 participant ConnectionFactory as CF
-participant BleObdReader as R
+participant Elm327Adapter as A
 participant BleObdConnection as C
 participant "Veepeak\nOBDCheck BLE+" as V
 
@@ -22,11 +22,14 @@ alt adapter found
   CF -> C ** : new BleObdConnection(peripheral)
   C -> V : connect, subscribe to NOTIFY_UUID
   CF --> UI : ObdConnection
-  UI -> R ** : new BleObdReader(connection)
-  R -> C : send("ATZ")
+  UI -> A ** : new Elm327Adapter(connection)
+  UI -> A : initialize()
+  A -> C : send("ATZ")
   C -> V : write "ATZ" + carriage return to WRITE_UUID
   V --> C : notifications "ELM327 v1.5" ... ">" prompt
-  C --> R : "ELM327 v1.5"
+  C --> A : "ELM327 v1.5"
+  A -> C : send("ATE0")
+  A -> C : send("ATSP0")
   UI --> Driver : "Connected"
 else no adapter found
   UI --> Driver : "No adapter found. Check ignition,\nadapter and that no phone is connected"

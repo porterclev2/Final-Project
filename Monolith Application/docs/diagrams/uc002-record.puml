@@ -6,7 +6,7 @@ autonumber
 actor Driver
 participant ObdApp as UI
 participant "recordThread" as T
-participant BleObdReader as R
+participant Elm327Adapter as A
 participant Session as S
 
 Driver -> UI : choose "Start Recording"
@@ -14,8 +14,8 @@ UI -> S ** : new Session()
 UI -> T ** : start polling thread
 loop every 1 second
   loop each SensorType
-    T -> R : read(type)
-    R --> T : value
+    T -> A : readSensor(type)
+    A --> T : value
   end
   T -> S : add(reading)
 end

@@ -5,13 +5,13 @@ autonumber
 
 actor Driver
 participant ObdApp as UI
-participant BleObdReader as R
+participant Elm327Adapter as A
 
 Driver -> UI : choose "Dashboard"
 loop every 1 second until Enter
   loop each SensorType
-    UI -> R : read(type)
-    R --> UI : value
+    UI -> A : readSensor(type)
+    A --> UI : value
   end
   UI --> Driver : print "Speed 60 km/h  RPM 2100 ..."
 end

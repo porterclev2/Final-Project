@@ -13,6 +13,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalDouble;
 import java.util.Scanner;
 import java.util.TreeMap;
 import java.util.stream.Stream;
@@ -21,12 +22,16 @@ import model.Reading;
 import model.SensorType;
 import model.Session;
 import obd.ConnectionFactory;
+import obd.DtcDictionary;
+import obd.Elm327Adapter;
 import obd.ObdConnection;
+import obd.VehicleDataSource;
 
 public class ObdApp {
     private static Scanner scanner;
     private static ObdConnection connection;
-    private static BleObdReader reader;
+    private static VehicleDataSource source;
+    private static DtcDictionary dtcDictionary;
     private static List<Session> sessions;
     private static volatile Session recording;
     private static Thread recordThread;
@@ -34,7 +39,8 @@ public class ObdApp {
     public static void main(String[] args) {
         scanner = new Scanner(System.in);
         connection = null;
-        reader = null;
+        source = null;
+        dtcDictionary = new DtcDictionary();
         sessions = Collections.synchronizedList(new ArrayList<>());
         recording = null;
         recordThread = null;
@@ -90,7 +96,8 @@ public class ObdApp {
         disconnect();
         try {
             connection = ConnectionFactory.create(name);
-            reader = new BleObdReader(connection);
+            source = new Elm327Adapter(connection);
+            source.initialize();
             System.out.println("Connected to " + name);
         } catch (RuntimeException | LinkageError e) {
             System.out.println("No adapter found. Check ignition, adapter and that no phone is connected ("
@@ -108,11 +115,11 @@ public class ObdApp {
             System.out.println("Could not close connection: " + e.getMessage());
         }
         connection = null;
-        reader = null;
+        source = null;
     }
 
     private static void showDashboard() {
-        if (reader == null) {
+        if (source == null) {
             System.out.println("Not connected. Choose Connect first");
             return;
         }
@@ -122,7 +129,7 @@ public class ObdApp {
                 StringBuilder line = new StringBuilder();
                 try {
                     for (SensorType sensor : SensorType.values()) {
-                        double value = reader.read(sensor);
+                        OptionalDouble value = source.readSensor(sensor);
                         String label = switch (sensor) {
                             case SPEED -> "Speed";
                             case RPM -> "RPM";
@@ -131,7 +138,7 @@ public class ObdApp {
                             case FUEL_LEVEL -> "Fuel";
                         };
                         line.append(label).append(' ')
-                                .append(Double.isNaN(value) ? "--" : String.format("%.0f", value))
+                                .append(value.isPresent() ? String.format("%.0f", value.getAsDouble()) : "--")
                                 .append(' ').append(sensor.unit()).append("  ");
                     }
                 } catch (RuntimeException e) {
@@ -158,7 +165,7 @@ public class ObdApp {
     }
 
     private static void startRecording() {
-        if (reader == null) {
+        if (source == null) {
             System.out.println("Not connected. Choose Connect first");
             return;
         }
@@ -174,9 +181,9 @@ public class ObdApp {
                 Instant now = Instant.now();
                 try {
                     for (SensorType sensor : SensorType.values()) {
-                        double value = reader.read(sensor);
-                        if (!Double.isNaN(value)) {
-                            session.add(new Reading(now, sensor, value));
+                        OptionalDouble value = source.readSensor(sensor);
+                        if (value.isPresent()) {
+                            session.add(new Reading(now, sensor, value.getAsDouble()));
                         }
                     }
                 } catch (RuntimeException e) {
@@ -491,13 +498,13 @@ public class ObdApp {
     }
 
     private static void readCodes() {
-        if (reader == null) {
+        if (source == null) {
             System.out.println("Not connected. Choose Connect first");
             return;
         }
         List<String> codes;
         try {
-            codes = reader.readCodes();
+            codes = source.readTroubleCodes();
         } catch (RuntimeException e) {
             System.out.println("Could not read codes: " + e.getMessage());
             return;
@@ -507,7 +514,7 @@ public class ObdApp {
             return;
         }
         for (String code : codes) {
-            System.out.println(code + "  " + reader.describeCode(code));
+            System.out.println(code + "  " + dtcDictionary.describe(code));
         }
     }
 }
