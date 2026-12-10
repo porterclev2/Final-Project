@@ -13,11 +13,11 @@ Driver -> UI : choose "Start Recording"
 UI -> S ** : new Session()
 UI -> T ** : start polling thread
 loop every 1 second
-  loop each sensor name
-    T -> R : read(sensor name)
+  loop each SensorType
+    T -> R : read(type)
     R --> T : value
   end
-  T -> S : readings.add(reading)
+  T -> S : add(reading)
 end
 alt driver stops
   Driver -> UI : choose "Stop Recording"

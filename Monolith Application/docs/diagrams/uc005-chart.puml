@@ -11,10 +11,10 @@ Driver -> UI : choose "Chart"
 UI -> UI : read static sessions list
 UI --> Driver : show session list
 Driver -> UI : pick session
-UI -> S : collect sensor names from readings
+UI -> S : sensors()
 UI --> Driver : show sensors
 Driver -> UI : pick sensor
-UI -> S : loop readings where\nsensor.equals(name)
+UI -> S : readingsFor(sensor)
 S --> UI : readings
 alt readings exist
   UI -> UI : draw ASCII chart

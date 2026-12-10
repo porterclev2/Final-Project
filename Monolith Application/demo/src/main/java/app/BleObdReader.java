@@ -8,6 +8,8 @@ import org.simplejavable.Adapter;
 import org.simplejavable.BluetoothUUID;
 import org.simplejavable.Peripheral;
 
+import model.SensorType;
+
 public class BleObdReader {
     private static final String SERVICE_UUID = "0000fff0-0000-1000-8000-00805f9b34fb";
     private static final String NOTIFY_UUID = "0000fff1-0000-1000-8000-00805f9b34fb";
@@ -55,37 +57,17 @@ public class BleObdReader {
         throw new IllegalStateException("No device named " + deviceName);
     }
 
-    public double read(String sensor) {
-        String pid;
-        switch (sensor) {
-            case "speed":
-                pid = "010D";
-                break;
-            case "rpm":
-                pid = "010C";
-                break;
-            case "coolant":
-                pid = "0105";
-                break;
-            case "throttle":
-                pid = "0111";
-                break;
-            case "fuel":
-                pid = "012F";
-                break;
-            default:
-                throw new IllegalArgumentException("Unknown sensor: " + sensor);
-        }
+    public double read(SensorType sensor) {
         if (simulated) {
             double t = System.currentTimeMillis() / 1000.0;
             switch (sensor) {
-                case "speed":
+                case SPEED:
                     return Math.round(60 + 20 * Math.sin(t / 10));
-                case "rpm":
+                case RPM:
                     return Math.round(2000 + 600 * Math.sin(t / 10));
-                case "coolant":
+                case COOLANT_TEMP:
                     return 90;
-                case "throttle":
+                case THROTTLE:
                     return Math.round(20 + 10 * Math.sin(t / 5));
                 default:
                     return 62;
@@ -94,26 +76,18 @@ public class BleObdReader {
         if (peripheral == null) {
             throw new IllegalStateException("Not connected");
         }
-        String response = send(pid).replaceAll("\\s", "");
-        int start = response.indexOf("41" + pid.substring(2));
+        String response = send(sensor.pid()).replaceAll("\\s", "");
+        int start = response.indexOf("41" + sensor.pid().substring(2));
         if (start < 0) {
             return Double.NaN;
         }
         String data = response.substring(start + 4);
-        if (data.length() < (sensor.equals("rpm") ? 4 : 2)) {
+        if (data.length() < 2) {
             return Double.NaN;
         }
         int a = Integer.parseInt(data.substring(0, 2), 16);
-        switch (sensor) {
-            case "speed":
-                return a;
-            case "rpm":
-                return (a * 256 + Integer.parseInt(data.substring(2, 4), 16)) / 4.0;
-            case "coolant":
-                return a - 40;
-            default:
-                return a * 100.0 / 255;
-        }
+        int b = data.length() < 4 ? 0 : Integer.parseInt(data.substring(2, 4), 16);
+        return sensor.decode(a, b);
     }
 
     public List<String> readCodes() {

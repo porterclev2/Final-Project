@@ -9,8 +9,8 @@ participant BleObdReader as R
 
 Driver -> UI : choose "Dashboard"
 loop every 1 second until Enter
-  loop each sensor name
-    UI -> R : read(sensor name)
+  loop each SensorType
+    UI -> R : read(type)
     R --> UI : value
   end
   UI --> Driver : print "Speed 60 km/h  RPM 2100 ..."

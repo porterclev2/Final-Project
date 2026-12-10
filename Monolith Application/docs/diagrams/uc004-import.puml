@@ -7,7 +7,7 @@ actor Driver
 participant ObdApp as UI
 
 Driver -> UI : choose "Import", enter file path
-UI -> UI : importCsv(): read lines,\nmatch headers to sensor names, parse rows
+UI -> UI : importCsv(): read lines,\nmap headers to SensorType, parse rows
 alt has timestamp column
   UI -> UI : sessions.add(session)\nsaveSession(session)
   UI --> Driver : "Imported N readings, skipped M rows"

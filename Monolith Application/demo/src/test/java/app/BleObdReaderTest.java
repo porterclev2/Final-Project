@@ -9,6 +9,8 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
+import model.SensorType;
+
 public class BleObdReaderTest {
 
     BleObdReader simulated = createSimulated();
@@ -27,41 +29,35 @@ public class BleObdReaderTest {
 
     @Test
     public void testReadSpeed() {
-        double speed = simulated.read("speed");
+        double speed = simulated.read(SensorType.SPEED);
         assertTrue(speed >= 40 && speed <= 80, "speed was " + speed);
     }
 
     @Test
     public void testReadRpm() {
-        double rpm = simulated.read("rpm");
+        double rpm = simulated.read(SensorType.RPM);
         assertTrue(rpm >= 1400 && rpm <= 2600, "rpm was " + rpm);
     }
 
     @Test
     public void testReadCoolant() {
-        assertEquals(90, simulated.read("coolant"));
+        assertEquals(90, simulated.read(SensorType.COOLANT_TEMP));
     }
 
     @Test
     public void testReadThrottle() {
-        double throttle = simulated.read("throttle");
+        double throttle = simulated.read(SensorType.THROTTLE);
         assertTrue(throttle >= 10 && throttle <= 30, "throttle was " + throttle);
     }
 
     @Test
     public void testReadFuel() {
-        assertEquals(62, simulated.read("fuel"));
-    }
-
-    @Test
-    public void testReadUnknownSensorThrows() {
-        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> simulated.read("oil"));
-        assertEquals("Unknown sensor: oil", e.getMessage());
+        assertEquals(62, simulated.read(SensorType.FUEL_LEVEL));
     }
 
     @Test
     public void testReadWhenNotConnectedThrows() {
-        IllegalStateException e = assertThrows(IllegalStateException.class, () -> disconnected.read("speed"));
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> disconnected.read(SensorType.SPEED));
         assertEquals("Not connected", e.getMessage());
     }
 

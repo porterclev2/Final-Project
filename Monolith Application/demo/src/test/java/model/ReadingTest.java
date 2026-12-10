@@ -1,32 +1,39 @@
 package model;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+
+import java.time.Instant;
 
 import org.junit.jupiter.api.Test;
 
 public class ReadingTest {
 
-    Reading reading = new Reading(1000L, "speed", 42.5);
+    Reading reading = new Reading(Instant.ofEpochMilli(1000), SensorType.SPEED, 42.5);
 
     @Test
-    public void testConstructor() {
-        assertEquals(1000L, reading.time);
-        assertEquals("speed", reading.sensor);
-        assertEquals(42.5, reading.value);
+    public void testConstructorAndTimestamp() {
+        assertEquals(Instant.ofEpochMilli(1000), reading.timestamp());
     }
 
     @Test
-    public void testFieldsAreWritable() {
-        reading.time = 2000L;
-        reading.sensor = "rpm";
-        reading.value = 1500;
-        assertEquals(2000L, reading.time);
-        assertEquals("rpm", reading.sensor);
-        assertEquals(1500, reading.value);
+    public void testSensor() {
+        assertEquals(SensorType.SPEED, reading.sensor());
+    }
+
+    @Test
+    public void testValue() {
+        assertEquals(42.5, reading.value());
+    }
+
+    @Test
+    public void testEquals() {
+        assertEquals(new Reading(Instant.ofEpochMilli(1000), SensorType.SPEED, 42.5), reading);
+        assertNotEquals(new Reading(Instant.ofEpochMilli(1000), SensorType.RPM, 42.5), reading);
     }
 
     @Test
     public void testToString() {
-        assertEquals("1000 speed=42.5", reading.toString());
+        assertEquals("Reading[timestamp=1970-01-01T00:00:01Z, sensor=SPEED, value=42.5]", reading.toString());
     }
 }

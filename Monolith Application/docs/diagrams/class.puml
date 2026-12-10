@@ -7,7 +7,7 @@ skinparam legendBackgroundColor #FFFFFF
 hide empty members
 left to right direction
 set separator none
-title Step 1: Initial
+title Step 2: SensorType
 
 package app {
   class ObdApp {
@@ -36,7 +36,7 @@ package app {
     -boolean simulated
     -StringBuilder buffer
     +connect(String deviceName)
-    +read(String sensor) : double
+    +read(SensorType sensor) : double
     +readCodes() : List<String>
     +describeCode(String code) : String
     -send(String command) : String
@@ -45,17 +45,34 @@ package app {
 
 package model {
   class Session {
-    +String name
-    +List<Reading> readings
+    -String name
+    -Instant startTime
+    -List<Reading> readings
+    +add(Reading reading)
+    +readingsFor(SensorType sensor) : List<Reading>
+    +sensors() : Set<SensorType>
+    +size() : int
   }
-  class Reading {
-    +long time
-    +String sensor
+  class Reading <<record>> {
+    +Instant timestamp
+    +SensorType sensor
     +double value
+  }
+  enum SensorType {
+    SPEED
+    RPM
+    COOLANT_TEMP
+    THROTTLE
+    FUEL_LEVEL
+    +pid() : String
+    +unit() : String
+    +decode(int a, int b) : double
   }
 }
 
 ObdApp --> BleObdReader
 ObdApp --> "*" Session
 Session *-- "*" Reading
+Reading --> SensorType
+BleObdReader ..> SensorType
 @enduml

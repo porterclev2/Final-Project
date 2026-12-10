@@ -10,7 +10,7 @@ actor Driver
 
 package "Application JAR" {
   component "app\nObdApp, BleObdReader" as APP
-  component "model\nSession, Reading" as Model
+  component "model\nSession, Reading, SensorType" as Model
 }
 
 node "OBD-II Adapter" as Adapter
