@@ -1,7 +1,6 @@
 package app;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -9,13 +8,8 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Scanner;
-import java.util.TreeMap;
-import java.util.stream.Stream;
 
 import model.Reading;
 import model.SensorType;
@@ -28,25 +22,28 @@ import obd.DtcDictionary;
 import obd.Elm327Adapter;
 import obd.ObdConnection;
 import obd.VehicleDataSource;
+import storage.CsvSessionFile;
+import storage.ImportResult;
+import storage.InvalidFileException;
+import storage.SessionRepository;
 
 public class ObdApp {
     private static Scanner scanner;
     private static ObdConnection connection;
     private static VehicleDataSource source;
     private static DtcDictionary dtcDictionary;
-    private static List<Session> sessions;
     private static LiveMonitor monitor;
     private static volatile SessionRecorder recorder;
+    private static SessionRepository repository;
 
     public static void main(String[] args) {
         scanner = new Scanner(System.in);
         connection = null;
         source = null;
         dtcDictionary = new DtcDictionary();
-        sessions = Collections.synchronizedList(new ArrayList<>());
         monitor = null;
         recorder = null;
-        loadSessions();
+        repository = SessionRepository.getInstance();
         while (true) {
             System.out.println();
             System.out.println("1. Connect");
@@ -176,11 +173,7 @@ public class ObdApp {
         }
         Session session = new Session(LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss")),
                 Instant.now());
-        recorder = new SessionRecorder(session, recorded -> {
-            recorder = null;
-            sessions.add(recorded);
-            saveSession(recorded);
-        });
+        recorder = new SessionRecorder(session, repository);
         monitor.addListener(recorder);
         System.out.println("Recording session " + session.getName());
     }
@@ -195,165 +188,29 @@ public class ObdApp {
             monitor.removeListener(current);
         }
         int count = current.stop();
+        recorder = null;
         System.out.println("Saved " + count + " readings");
     }
 
     private static void importCsv() {
         System.out.print("CSV file path: ");
         String input = scanner.nextLine().trim();
-        Path file;
-        List<String> lines;
+        ImportResult result;
         try {
-            file = Path.of(input);
-            lines = Files.readAllLines(file);
+            result = CsvSessionFile.read(Path.of(input));
+        } catch (InvalidFileException e) {
+            System.out.println(e.getMessage());
+            return;
         } catch (IOException | InvalidPathException e) {
             System.out.println("Could not read " + input);
             return;
         }
-        String[] header = lines.isEmpty() ? new String[0] : lines.get(0).split(",");
-        int timeColumn = -1;
-        for (int i = 0; i < header.length; i++) {
-            header[i] = header[i].trim();
-            if (header[i].equals("timestamp")) {
-                timeColumn = i;
-            }
-        }
-        if (timeColumn < 0) {
-            System.out.println("Missing column: timestamp");
-            return;
-        }
-        List<Reading> readings = new ArrayList<>();
-        int skipped = 0;
-        for (String line : lines.subList(1, lines.size())) {
-            if (line.isBlank()) {
-                continue;
-            }
-            String[] cells = line.split(",", -1);
-            if (cells.length != header.length) {
-                skipped++;
-                continue;
-            }
-            List<Reading> row = new ArrayList<>();
-            try {
-                Instant time = Instant.ofEpochMilli(Long.parseLong(cells[timeColumn].trim()));
-                for (int i = 0; i < header.length; i++) {
-                    if (i == timeColumn || cells[i].isBlank()) {
-                        continue;
-                    }
-                    for (SensorType sensor : SensorType.values()) {
-                        if (sensor.label().equals(header[i])) {
-                            row.add(new Reading(time, sensor, Double.parseDouble(cells[i].trim())));
-                        }
-                    }
-                }
-            } catch (NumberFormatException e) {
-                skipped++;
-                continue;
-            }
-            readings.addAll(row);
-        }
-        String fileName = file.getFileName().toString();
-        Session session = new Session(fileName.endsWith(".csv") ? fileName.substring(0, fileName.length() - 4) : fileName,
-                readings.isEmpty() ? Instant.now() : readings.get(0).timestamp());
-        for (Reading reading : readings) {
-            session.add(reading);
-        }
-        sessions.add(session);
-        saveSession(session);
-        System.out.println("Imported " + session.size() + " readings, skipped " + skipped + " rows");
-    }
-
-    private static void saveSession(Session session) {
-        Path dir = Path.of(System.getProperty("obd.sessions.dir", "sessions"));
-        Map<Long, Map<SensorType, Double>> rows = new TreeMap<>();
-        for (Reading reading : session.getReadings()) {
-            rows.computeIfAbsent(reading.timestamp().toEpochMilli(), t -> new HashMap<>())
-                    .put(reading.sensor(), reading.value());
-        }
-        StringBuilder header = new StringBuilder("timestamp");
-        for (SensorType sensor : SensorType.values()) {
-            header.append(',').append(sensor.label());
-        }
-        List<String> lines = new ArrayList<>();
-        lines.add(header.toString());
-        for (Map.Entry<Long, Map<SensorType, Double>> row : rows.entrySet()) {
-            StringBuilder line = new StringBuilder(String.valueOf(row.getKey()));
-            for (SensorType sensor : SensorType.values()) {
-                Double value = row.getValue().get(sensor);
-                line.append(',').append(value == null ? "" : String.valueOf(value));
-            }
-            lines.add(line.toString());
-        }
-        try {
-            Files.createDirectories(dir);
-            Files.write(dir.resolve(session.getName() + ".csv"), lines);
-        } catch (IOException e) {
-            System.out.println("Could not save session: " + e.getMessage());
-        }
-    }
-
-    private static void loadSessions() {
-        Path dir = Path.of(System.getProperty("obd.sessions.dir", "sessions"));
-        if (!Files.isDirectory(dir)) {
-            return;
-        }
-        List<Path> files;
-        try (Stream<Path> listing = Files.list(dir)) {
-            files = listing.filter(p -> p.toString().endsWith(".csv")).sorted().toList();
-        } catch (IOException e) {
-            System.out.println("Could not load sessions: " + e.getMessage());
-            return;
-        }
-        for (Path file : files) {
-            List<String> lines;
-            try {
-                lines = Files.readAllLines(file);
-            } catch (IOException e) {
-                continue;
-            }
-            if (lines.isEmpty()) {
-                continue;
-            }
-            String[] header = lines.get(0).split(",");
-            int timeColumn = Arrays.asList(header).indexOf("timestamp");
-            if (timeColumn < 0) {
-                continue;
-            }
-            List<Reading> readings = new ArrayList<>();
-            for (String line : lines.subList(1, lines.size())) {
-                String[] cells = line.split(",", -1);
-                if (cells.length != header.length) {
-                    continue;
-                }
-                List<Reading> row = new ArrayList<>();
-                try {
-                    Instant time = Instant.ofEpochMilli(Long.parseLong(cells[timeColumn].trim()));
-                    for (int i = 0; i < header.length; i++) {
-                        if (i == timeColumn || cells[i].isBlank()) {
-                            continue;
-                        }
-                        for (SensorType sensor : SensorType.values()) {
-                            if (sensor.label().equals(header[i].trim())) {
-                                row.add(new Reading(time, sensor, Double.parseDouble(cells[i].trim())));
-                            }
-                        }
-                    }
-                } catch (NumberFormatException e) {
-                    continue;
-                }
-                readings.addAll(row);
-            }
-            String fileName = file.getFileName().toString();
-            Session session = new Session(fileName.substring(0, fileName.length() - 4),
-                    readings.isEmpty() ? Instant.now() : readings.get(0).timestamp());
-            for (Reading reading : readings) {
-                session.add(reading);
-            }
-            sessions.add(session);
-        }
+        repository.save(result.session());
+        System.out.println("Imported " + result.session().size() + " readings, skipped " + result.skippedRows() + " rows");
     }
 
     private static void showChart() {
+        List<Session> sessions = repository.findAll();
         if (sessions.isEmpty()) {
             System.out.println("No sessions");
             return;
@@ -412,6 +269,7 @@ public class ObdApp {
     }
 
     private static void showSummary() {
+        List<Session> sessions = repository.findAll();
         if (sessions.isEmpty()) {
             System.out.println("No sessions");
             return;

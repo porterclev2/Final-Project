@@ -11,6 +11,7 @@ actor Driver
 package "Application JAR" {
   component "app\nObdApp" as APP
   component "monitor\nLiveMonitor" as Monitor
+  component "storage\nSessionRepository" as Storage
   component "obd\nElm327Adapter" as Obd
   component "model\nSession, Reading, SensorType" as Model
 }
@@ -21,7 +22,8 @@ database "sessions/*.csv" as Files
 Driver --> APP
 APP --> Obd
 APP --> Monitor
+APP --> Storage
 Monitor --> Obd
 Obd --> Adapter
-APP --> Files
+Storage --> Files
 @enduml

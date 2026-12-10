@@ -6,23 +6,49 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import model.Reading;
 import model.SensorType;
 import model.Session;
+import storage.SessionRepository;
 
 public class SessionRecorderTest {
 
+    @TempDir
+    Path directory;
+
+    String previousDirectory;
+    SessionRepository repository;
     Session session = new Session("trip", Instant.ofEpochMilli(0));
-    List<Session> saved = new ArrayList<>();
-    SessionRecorder recorder = new SessionRecorder(session, saved::add);
+    SessionRecorder recorder;
     List<Reading> readings = List.of(new Reading(Instant.ofEpochMilli(0), SensorType.SPEED, 60),
             new Reading(Instant.ofEpochMilli(0), SensorType.RPM, 2000));
+
+    @BeforeEach
+    public void setUp() {
+        previousDirectory = System.getProperty("obd.sessions.dir");
+        System.setProperty("obd.sessions.dir", directory.toString());
+        repository = SessionRepository.getInstance();
+        recorder = new SessionRecorder(session, repository);
+    }
+
+    @AfterEach
+    public void tearDown() {
+        if (previousDirectory == null) {
+            System.clearProperty("obd.sessions.dir");
+        } else {
+            System.setProperty("obd.sessions.dir", previousDirectory);
+        }
+    }
 
     private String captureOutput(Runnable action) {
         PrintStream original = System.out;
@@ -38,7 +64,7 @@ public class SessionRecorderTest {
 
     @Test
     public void testConstructorSavesNothing() {
-        assertTrue(saved.isEmpty());
+        assertTrue(repository.findAll().isEmpty());
         assertEquals(0, session.size());
     }
 
@@ -52,8 +78,9 @@ public class SessionRecorderTest {
     public void testStopSavesAndReturnsCount() {
         recorder.onReadings(readings);
         assertEquals(2, recorder.stop());
-        assertEquals(1, saved.size());
-        assertSame(session, saved.get(0));
+        assertEquals(1, repository.findAll().size());
+        assertSame(session, repository.findAll().get(0));
+        assertTrue(Files.exists(directory.resolve("trip.csv")));
     }
 
     @Test
@@ -68,7 +95,8 @@ public class SessionRecorderTest {
         recorder.onReadings(readings);
         String output = captureOutput(recorder::onDisconnected);
         assertEquals("Disconnected, partial session saved (2 readings)", output.strip());
-        assertEquals(List.of(session), saved);
+        assertEquals(List.of(session), repository.findAll());
+        assertTrue(Files.exists(directory.resolve("trip.csv")));
     }
 
     @Test
@@ -82,7 +110,7 @@ public class SessionRecorderTest {
     public void testStopTwiceSavesOnce() {
         recorder.stop();
         recorder.stop();
-        assertEquals(1, saved.size());
+        assertEquals(1, repository.findAll().size());
     }
 
     @Test
@@ -90,7 +118,7 @@ public class SessionRecorderTest {
         recorder.onReadings(readings);
         captureOutput(recorder::onDisconnected);
         assertEquals(2, recorder.stop());
-        assertEquals(1, saved.size());
+        assertEquals(1, repository.findAll().size());
     }
 
     @Test
@@ -99,6 +127,6 @@ public class SessionRecorderTest {
             recorder.onDisconnected();
             recorder.onDisconnected();
         });
-        assertEquals(1, saved.size());
+        assertEquals(1, repository.findAll().size());
     }
 }

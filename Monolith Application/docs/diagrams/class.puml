@@ -7,7 +7,7 @@ skinparam legendBackgroundColor #FFFFFF
 hide empty members
 left to right direction
 set separator none
-title Step 5: LiveMonitor (Observer)
+title Step 6: SessionRepository (Singleton)
 
 package app {
   class ObdApp {
@@ -15,9 +15,9 @@ package app {
     -{static} ObdConnection connection
     -{static} VehicleDataSource source
     -{static} DtcDictionary dtcDictionary
-    -{static} List<Session> sessions
     -{static} LiveMonitor monitor
     -{static} SessionRecorder recorder
+    -{static} SessionRepository repository
     +{static} main(String[] args)
     -{static} connect()
     -{static} disconnect()
@@ -25,8 +25,6 @@ package app {
     -{static} startRecording()
     -{static} stopRecording()
     -{static} importCsv()
-    -{static} saveSession(Session session)
-    -{static} loadSessions()
     -{static} showChart()
     -{static} showSummary()
     -{static} readCodes()
@@ -86,10 +84,30 @@ package monitor {
   }
   class SessionRecorder {
     -Session session
-    -Consumer<Session> saver
+    -SessionRepository repository
     -boolean stopped
     +stop() : int
   }
+}
+
+package storage {
+  class SessionRepository <<Singleton>> {
+    -{static} instance : SessionRepository
+    -Path directory
+    -List<Session> sessions
+    +{static} getInstance() : SessionRepository
+    +save(Session session)
+    +findAll() : List<Session>
+  }
+  class CsvSessionFile {
+    +{static} read(Path file) : ImportResult
+    +{static} write(Session session, Path file)
+  }
+  class ImportResult <<record>> {
+    +Session session
+    +int skippedRows
+  }
+  class InvalidFileException
 }
 
 package model {
@@ -123,7 +141,6 @@ package model {
   }
 }
 
-ObdApp --> "*" Session
 Session *-- "*" Reading
 Reading --> SensorType
 ObdApp ..> ConnectionFactory
@@ -142,4 +159,10 @@ LiveMonitor --> VehicleDataSource
 LiveMonitor o-- "*" ReadingListener
 ReadingListener <|.. SessionRecorder
 SessionRecorder --> Session
+ObdApp --> SessionRepository
+SessionRecorder --> SessionRepository
+SessionRepository o-- "*" Session
+SessionRepository ..> CsvSessionFile
+CsvSessionFile ..> ImportResult
+CsvSessionFile ..> InvalidFileException : throws
 @enduml

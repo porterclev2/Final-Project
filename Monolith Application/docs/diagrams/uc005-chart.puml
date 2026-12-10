@@ -5,10 +5,12 @@ autonumber
 
 actor Driver
 participant ObdApp as UI
+participant SessionRepository as Repo
 participant Session as S
 
 Driver -> UI : choose "Chart"
-UI -> UI : read static sessions list
+UI -> Repo : findAll()
+Repo --> UI : sessions
 UI --> Driver : show session list
 Driver -> UI : pick session
 UI -> S : sensors()

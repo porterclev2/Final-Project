@@ -5,13 +5,18 @@ autonumber
 
 actor Driver
 participant ObdApp as UI
+participant CsvSessionFile as Csv
+participant SessionRepository as Repo
 
 Driver -> UI : choose "Import", enter file path
-UI -> UI : importCsv(): read lines,\nmap headers to SensorType, parse rows
+UI -> Csv : read(path)
 alt has timestamp column
-  UI -> UI : sessions.add(session)\nsaveSession(session)
+  Csv -> Csv : map headers to SensorType,\nparse rows, count bad rows
+  Csv --> UI : ImportResult(session, skippedRows)
+  UI -> Repo : save(session)
   UI --> Driver : "Imported N readings, skipped M rows"
 else missing timestamp column
+  Csv --> UI : InvalidFileException
   UI --> Driver : "Missing column: timestamp"
 end
 @enduml
