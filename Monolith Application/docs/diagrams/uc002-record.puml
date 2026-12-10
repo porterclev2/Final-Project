@@ -10,7 +10,7 @@ participant Elm327Adapter as A
 participant SessionRecorder as R
 
 Driver -> UI : choose "Start Recording"
-UI -> R ** : new SessionRecorder(new Session, ObdApp::saveSession)
+UI -> R ** : new SessionRecorder(new Session, saver lambda)
 UI -> M : addListener(recorder)
 loop every 1 second
   loop each SensorType
@@ -24,12 +24,12 @@ alt driver stops
   Driver -> UI : choose "Stop Recording"
   UI -> M : removeListener(recorder)
   UI -> R : stop()
-  R -> UI : saver.accept(session)\n(saveSession)
+  R -> UI : saver.accept(session)\n(recorder = null, sessions.add,\nsaveSession)
   R --> UI : reading count
   UI --> Driver : "Saved N readings"
 else connection drops
   M -> R : onDisconnected()
-  R -> UI : saver.accept(session)\n(saveSession)
+  R -> UI : saver.accept(session)\n(recorder = null, sessions.add,\nsaveSession)
   R --> Driver : "Disconnected, partial session saved"
 end
 @enduml

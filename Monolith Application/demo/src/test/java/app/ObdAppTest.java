@@ -181,6 +181,32 @@ public class ObdAppTest {
     }
 
     @Test
+    public void testRecordedSessionIsListedRightAway() throws Exception {
+        start();
+        app.connectSimulated();
+        app.send("3");
+        String name = app.waitFor(System.lineSeparator()).strip().replace("Recording session ", "");
+        Thread.sleep(1200);
+        app.send("4");
+        int count = savedCount(app.waitFor(" readings"));
+        app.waitFor("Choose: ");
+        app.send("6");
+        app.waitFor("1. " + name + " (" + count + " readings)");
+    }
+
+    @Test
+    public void testStopRecordingTwiceSavesOnce() throws Exception {
+        start();
+        app.connectSimulated();
+        app.send("3");
+        app.waitFor("Recording session ");
+        app.send("4");
+        app.waitFor("Saved ");
+        app.send("4");
+        app.waitFor("Not recording");
+    }
+
+    @Test
     public void testImportCsvUnreadableFile() throws Exception {
         start();
         app.send("5");

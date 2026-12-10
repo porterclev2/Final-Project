@@ -79,6 +79,21 @@ public class SessionRecorderTest {
     }
 
     @Test
+    public void testStopTwiceSavesOnce() {
+        recorder.stop();
+        recorder.stop();
+        assertEquals(1, saved.size());
+    }
+
+    @Test
+    public void testStopAfterDisconnectReturnsCountWithoutSavingAgain() {
+        recorder.onReadings(readings);
+        captureOutput(recorder::onDisconnected);
+        assertEquals(2, recorder.stop());
+        assertEquals(1, saved.size());
+    }
+
+    @Test
     public void testOnDisconnectedTwiceSavesOnce() {
         captureOutput(() -> {
             recorder.onDisconnected();

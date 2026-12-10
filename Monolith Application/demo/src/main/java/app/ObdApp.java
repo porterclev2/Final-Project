@@ -36,7 +36,7 @@ public class ObdApp {
     private static DtcDictionary dtcDictionary;
     private static List<Session> sessions;
     private static LiveMonitor monitor;
-    private static SessionRecorder recorder;
+    private static volatile SessionRecorder recorder;
 
     public static void main(String[] args) {
         scanner = new Scanner(System.in);
@@ -113,6 +113,9 @@ public class ObdApp {
         if (connection == null) {
             return;
         }
+        if (monitor != null) {
+            monitor.stop();
+        }
         try {
             connection.close();
         } catch (RuntimeException e) {
@@ -173,21 +176,25 @@ public class ObdApp {
         }
         Session session = new Session(LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss")),
                 Instant.now());
-        recorder = new SessionRecorder(session, ObdApp::saveSession);
+        recorder = new SessionRecorder(session, recorded -> {
+            recorder = null;
+            sessions.add(recorded);
+            saveSession(recorded);
+        });
         monitor.addListener(recorder);
         System.out.println("Recording session " + session.getName());
     }
 
     private static void stopRecording() {
-        if (recorder == null) {
+        SessionRecorder current = recorder;
+        if (current == null) {
             System.out.println("Not recording");
             return;
         }
         if (monitor != null) {
-            monitor.removeListener(recorder);
+            monitor.removeListener(current);
         }
-        int count = recorder.stop();
-        recorder = null;
+        int count = current.stop();
         System.out.println("Saved " + count + " readings");
     }
 

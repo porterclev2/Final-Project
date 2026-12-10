@@ -37,8 +37,10 @@ public class SessionRecorder implements ReadingListener {
     }
 
     public synchronized int stop() {
-        stopped = true;
-        saver.accept(session);
+        if (!stopped) {
+            stopped = true;
+            saver.accept(session);
+        }
         return session.size();
     }
 }
