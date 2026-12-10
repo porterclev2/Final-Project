@@ -9,8 +9,11 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.OptionalDouble;
 import java.util.Scanner;
 
+import analysis.TripSummary;
 import model.Reading;
 import model.SensorType;
 import model.Session;
@@ -35,6 +38,7 @@ public class ObdApp {
     private static LiveMonitor monitor;
     private static volatile SessionRecorder recorder;
     private static SessionRepository repository;
+    private static TripSummary tripSummary;
 
     public static void main(String[] args) {
         scanner = new Scanner(System.in);
@@ -44,6 +48,7 @@ public class ObdApp {
         monitor = null;
         recorder = null;
         repository = SessionRepository.getInstance();
+        tripSummary = new TripSummary();
         while (true) {
             System.out.println();
             System.out.println("1. Connect");
@@ -285,46 +290,14 @@ public class ObdApp {
             System.out.println("Invalid session");
             return;
         }
-        long first = Long.MAX_VALUE;
-        long last = Long.MIN_VALUE;
-        double distance = 0;
-        double speedTotal = 0;
-        int speedCount = 0;
-        double maxSpeed = Double.NaN;
-        double maxRpm = Double.NaN;
-        double maxCoolant = Double.NaN;
-        Reading previousSpeed = null;
-        for (Reading reading : session.getReadings()) {
-            long time = reading.timestamp().toEpochMilli();
-            first = Math.min(first, time);
-            last = Math.max(last, time);
-            if (reading.sensor() == SensorType.SPEED) {
-                if (previousSpeed != null) {
-                    distance += previousSpeed.value() * (time - previousSpeed.timestamp().toEpochMilli()) / 3_600_000.0;
-                }
-                previousSpeed = reading;
-                speedTotal += reading.value();
-                speedCount++;
-                maxSpeed = Double.isNaN(maxSpeed) ? reading.value() : Math.max(maxSpeed, reading.value());
-            } else if (reading.sensor() == SensorType.RPM) {
-                maxRpm = Double.isNaN(maxRpm) ? reading.value() : Math.max(maxRpm, reading.value());
-            } else if (reading.sensor() == SensorType.COOLANT_TEMP) {
-                maxCoolant = Double.isNaN(maxCoolant) ? reading.value() : Math.max(maxCoolant, reading.value());
-            }
-        }
+        Map<String, String> formats = Map.of("Duration", "%.0f s", "Distance", "%.2f km", "Average speed", "%.1f km/h",
+                "Max speed", "%.1f km/h", "Max RPM", "%.0f rpm", "Max coolant", "%.0f C");
         System.out.println("Summary of " + session.getName());
-        System.out.println(String.format("%-15s %s", "Duration",
-                session.size() == 0 ? "N/A" : String.format("%.0f s", (last - first) / 1000.0)));
-        System.out.println(String.format("%-15s %s", "Distance",
-                speedCount == 0 ? "N/A" : String.format("%.2f km", distance)));
-        System.out.println(String.format("%-15s %s", "Average speed",
-                speedCount == 0 ? "N/A" : String.format("%.1f km/h", speedTotal / speedCount)));
-        System.out.println(String.format("%-15s %s", "Max speed",
-                Double.isNaN(maxSpeed) ? "N/A" : String.format("%.1f km/h", maxSpeed)));
-        System.out.println(String.format("%-15s %s", "Max RPM",
-                Double.isNaN(maxRpm) ? "N/A" : String.format("%.0f rpm", maxRpm)));
-        System.out.println(String.format("%-15s %s", "Max coolant",
-                Double.isNaN(maxCoolant) ? "N/A" : String.format("%.0f C", maxCoolant)));
+        for (Map.Entry<String, OptionalDouble> result : tripSummary.calculate(session).entrySet()) {
+            OptionalDouble value = result.getValue();
+            System.out.println(String.format("%-15s %s", result.getKey(), value.isPresent()
+                    ? String.format(formats.getOrDefault(result.getKey(), "%.2f"), value.getAsDouble()) : "N/A"));
+        }
     }
 
     private static void readCodes() {

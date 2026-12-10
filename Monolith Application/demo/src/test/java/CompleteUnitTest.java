@@ -2,6 +2,11 @@ import org.junit.platform.suite.api.SelectClasses;
 import org.junit.platform.suite.api.Suite;
 
 import acceptance.UseCaseAcceptanceTest;
+import analysis.AverageStatisticTest;
+import analysis.DistanceStatisticTest;
+import analysis.DurationStatisticTest;
+import analysis.MaxStatisticTest;
+import analysis.TripSummaryTest;
 import app.ObdAppTest;
 import model.ReadingTest;
 import model.SensorTypeTest;
@@ -21,7 +26,8 @@ import storage.SessionRepositoryTest;
 @SelectClasses({ReadingTest.class, SensorTypeTest.class, SessionTest.class, SimulatedObdConnectionTest.class, ConnectionFactoryTest.class,
         Elm327AdapterTest.class, DtcDictionaryTest.class, LiveMonitorTest.class,
         SessionRecorderTest.class, ImportResultTest.class, InvalidFileExceptionTest.class, CsvSessionFileTest.class,
-        SessionRepositoryTest.class, ObdAppTest.class, UseCaseAcceptanceTest.class})
+        SessionRepositoryTest.class, DurationStatisticTest.class, DistanceStatisticTest.class, AverageStatisticTest.class,
+        MaxStatisticTest.class, TripSummaryTest.class, ObdAppTest.class, UseCaseAcceptanceTest.class})
 public class CompleteUnitTest {
 
 }

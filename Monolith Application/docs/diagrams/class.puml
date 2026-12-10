@@ -7,7 +7,7 @@ skinparam legendBackgroundColor #FFFFFF
 hide empty members
 left to right direction
 set separator none
-title Step 6: SessionRepository (Singleton)
+title Step 7: TripSummary (Strategy)
 
 package app {
   class ObdApp {
@@ -18,6 +18,7 @@ package app {
     -{static} LiveMonitor monitor
     -{static} SessionRecorder recorder
     -{static} SessionRepository repository
+    -{static} TripSummary tripSummary
     +{static} main(String[] args)
     -{static} connect()
     -{static} disconnect()
@@ -88,6 +89,25 @@ package monitor {
     -boolean stopped
     +isRecording() : boolean
     +stop() : int
+  }
+}
+
+package analysis {
+  class TripSummary {
+    -List<SummaryStatistic> statistics
+    +calculate(Session session) : Map<String, OptionalDouble>
+  }
+  interface SummaryStatistic {
+    +name() : String
+    +calculate(Session session) : OptionalDouble
+  }
+  class DurationStatistic
+  class DistanceStatistic
+  class AverageStatistic {
+    -SensorType sensor
+  }
+  class MaxStatistic {
+    -SensorType sensor
   }
 }
 
@@ -166,4 +186,10 @@ SessionRepository o-- "*" Session
 SessionRepository ..> CsvSessionFile
 CsvSessionFile ..> ImportResult
 CsvSessionFile ..> InvalidFileException : throws
+ObdApp --> TripSummary
+TripSummary o-- "*" SummaryStatistic
+SummaryStatistic <|.. DurationStatistic
+SummaryStatistic <|.. DistanceStatistic
+SummaryStatistic <|.. AverageStatistic
+SummaryStatistic <|.. MaxStatistic
 @enduml
