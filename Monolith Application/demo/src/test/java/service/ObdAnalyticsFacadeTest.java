@@ -49,6 +49,7 @@ public class ObdAnalyticsFacadeTest {
 
     @AfterEach
     public void tearDown() {
+        facade.disconnect();
         if (previousDirectory == null) {
             System.clearProperty("obd.sessions.dir");
         } else {
@@ -151,11 +152,47 @@ public class ObdAnalyticsFacadeTest {
     }
 
     @Test
-    public void testStartRecordingPrintsSessionName() {
+    public void testStartRecordingReturnsSessionNameWithoutPrinting() {
         facade.connect(ConnectionFactory.SIMULATED);
-        String output = captureOutput(facade::startRecording);
-        assertTrue(output.strip().matches("Recording session \\d{4}-\\d{2}-\\d{2}_\\d{2}-\\d{2}-\\d{2}"), output);
+        String[] name = new String[1];
+        String output = captureOutput(() -> name[0] = facade.startRecording());
+        assertTrue(name[0].matches("\\d{4}-\\d{2}-\\d{2}_\\d{2}-\\d{2}-\\d{2}"), name[0]);
+        assertEquals("", output);
         facade.stopRecording();
+        assertEquals(name[0], facade.listSessions().get(0).getName());
+    }
+
+    @Test
+    public void testDisconnect() {
+        facade.connect(ConnectionFactory.SIMULATED);
+        facade.disconnect();
+        assertFalse(facade.isConnected());
+        assertThrows(IllegalStateException.class, facade::startRecording);
+        assertThrows(IllegalStateException.class, facade::readTroubleCodes);
+    }
+
+    @Test
+    public void testDisconnectStopsReadings() throws InterruptedException {
+        facade.connect(ConnectionFactory.SIMULATED);
+        LatchListener listener = new LatchListener();
+        listener.batches = new CountDownLatch(2);
+        facade.addListener(listener);
+        facade.disconnect();
+        assertFalse(listener.batches.await(1500, TimeUnit.MILLISECONDS));
+    }
+
+    @Test
+    public void testDisconnectWhenNotConnectedDoesNothing() {
+        facade.disconnect();
+        facade.disconnect();
+        assertFalse(facade.isConnected());
+    }
+
+    @Test
+    public void testConnectFailureAfterConnectLeavesDisconnected() {
+        facade.connect(ConnectionFactory.SIMULATED);
+        assertThrows(RuntimeException.class, () -> facade.connect("NO-SUCH-ADAPTER"));
+        assertFalse(facade.isConnected());
     }
 
     @Test
@@ -167,7 +204,7 @@ public class ObdAnalyticsFacadeTest {
     @Test
     public void testStartRecordingTwiceThrows() {
         facade.connect(ConnectionFactory.SIMULATED);
-        captureOutput(facade::startRecording);
+        facade.startRecording();
         IllegalStateException e = assertThrows(IllegalStateException.class, facade::startRecording);
         assertEquals("Already recording", e.getMessage());
         facade.stopRecording();
@@ -176,7 +213,7 @@ public class ObdAnalyticsFacadeTest {
     @Test
     public void testStopRecordingSavesSession() throws InterruptedException {
         facade.connect(ConnectionFactory.SIMULATED);
-        captureOutput(facade::startRecording);
+        facade.startRecording();
         Thread.sleep(1200);
         int count = facade.stopRecording();
         assertTrue(count > 0);
@@ -193,7 +230,7 @@ public class ObdAnalyticsFacadeTest {
     @Test
     public void testStopRecordingTwiceThrows() {
         facade.connect(ConnectionFactory.SIMULATED);
-        captureOutput(facade::startRecording);
+        facade.startRecording();
         facade.stopRecording();
         assertThrows(IllegalStateException.class, facade::stopRecording);
         assertEquals(1, facade.listSessions().size());

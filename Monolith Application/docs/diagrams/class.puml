@@ -27,6 +27,7 @@ package app {
 
 package service {
   class ObdAnalyticsFacade {
+    -ObdConnection connection
     -VehicleDataSource source
     -LiveMonitor monitor
     -SessionRecorder recorder
@@ -35,10 +36,11 @@ package service {
     -DtcDictionary dtcDictionary
     +scanDevices() : List<String>
     +connect(String device)
+    +disconnect()
     +isConnected() : boolean
     +addListener(ReadingListener listener)
     +removeListener(ReadingListener listener)
-    +startRecording()
+    +startRecording() : String
     +stopRecording() : int
     +importCsv(Path file) : ImportResult
     +listSessions() : List<Session>
@@ -206,6 +208,7 @@ SummaryStatistic <|.. AverageStatistic
 SummaryStatistic <|.. MaxStatistic
 ObdApp --> ObdAnalyticsFacade
 ObdAnalyticsFacade ..> ConnectionFactory
+ObdAnalyticsFacade --> ObdConnection
 ObdAnalyticsFacade --> VehicleDataSource
 ObdAnalyticsFacade --> LiveMonitor
 ObdAnalyticsFacade --> SessionRecorder

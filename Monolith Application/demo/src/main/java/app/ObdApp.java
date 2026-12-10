@@ -53,6 +53,11 @@ public class ObdApp {
                         System.out.println("Saved " + facade.stopRecording() + " readings");
                     } catch (IllegalStateException e) {
                     }
+                    try {
+                        facade.disconnect();
+                    } catch (RuntimeException e) {
+                        System.out.println("Could not close connection: " + e.getMessage());
+                    }
                     System.out.println("Goodbye");
                     return;
                 }
@@ -118,7 +123,7 @@ public class ObdApp {
 
     private static void startRecording() {
         try {
-            facade.startRecording();
+            System.out.println("Recording session " + facade.startRecording());
         } catch (IllegalStateException e) {
             System.out.println(e.getMessage());
         }

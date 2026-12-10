@@ -21,12 +21,14 @@ import monitor.SessionRecorder;
 import obd.ConnectionFactory;
 import obd.DtcDictionary;
 import obd.Elm327Adapter;
+import obd.ObdConnection;
 import obd.VehicleDataSource;
 import storage.CsvSessionFile;
 import storage.ImportResult;
 import storage.SessionRepository;
 
 public class ObdAnalyticsFacade {
+    private ObdConnection connection;
     private VehicleDataSource source;
     private LiveMonitor monitor;
     private SessionRecorder recorder;
@@ -39,16 +41,26 @@ public class ObdAnalyticsFacade {
     }
 
     public synchronized void connect(String device) {
-        if (monitor != null) {
-            monitor.stop();
-        }
-        source = null;
-        monitor = null;
-        VehicleDataSource adapter = new Elm327Adapter(ConnectionFactory.create(device));
+        disconnect();
+        connection = ConnectionFactory.create(device);
+        VehicleDataSource adapter = new Elm327Adapter(connection);
         adapter.initialize();
         source = adapter;
         monitor = new LiveMonitor(adapter);
         monitor.start();
+    }
+
+    public synchronized void disconnect() {
+        if (monitor != null) {
+            monitor.stop();
+        }
+        ObdConnection current = connection;
+        connection = null;
+        source = null;
+        monitor = null;
+        if (current != null) {
+            current.close();
+        }
     }
 
     public synchronized boolean isConnected() {
@@ -68,7 +80,7 @@ public class ObdAnalyticsFacade {
         }
     }
 
-    public synchronized void startRecording() {
+    public synchronized String startRecording() {
         if (monitor == null) {
             throw new IllegalStateException("Not connected. Choose Connect first");
         }
@@ -79,7 +91,7 @@ public class ObdAnalyticsFacade {
                 Instant.now());
         recorder = new SessionRecorder(session, repository);
         monitor.addListener(recorder);
-        System.out.println("Recording session " + session.getName());
+        return session.getName();
     }
 
     public synchronized int stopRecording() {
