@@ -167,7 +167,7 @@ public class ObdApp {
             System.out.println("Not connected. Choose Connect first");
             return;
         }
-        if (recorder != null) {
+        if (recorder != null && recorder.isRecording()) {
             System.out.println("Already recording");
             return;
         }
@@ -180,7 +180,7 @@ public class ObdApp {
 
     private static void stopRecording() {
         SessionRecorder current = recorder;
-        if (current == null) {
+        if (current == null || !current.isRecording()) {
             System.out.println("Not recording");
             return;
         }

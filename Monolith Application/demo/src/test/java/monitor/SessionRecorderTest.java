@@ -1,6 +1,7 @@
 package monitor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -66,6 +67,23 @@ public class SessionRecorderTest {
     public void testConstructorSavesNothing() {
         assertTrue(repository.findAll().isEmpty());
         assertEquals(0, session.size());
+    }
+
+    @Test
+    public void testIsRecordingAfterConstructor() {
+        assertTrue(recorder.isRecording());
+    }
+
+    @Test
+    public void testIsRecordingFalseAfterStop() {
+        recorder.stop();
+        assertFalse(recorder.isRecording());
+    }
+
+    @Test
+    public void testIsRecordingFalseAfterDisconnect() {
+        captureOutput(recorder::onDisconnected);
+        assertFalse(recorder.isRecording());
     }
 
     @Test

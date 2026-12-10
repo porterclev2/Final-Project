@@ -86,6 +86,7 @@ package monitor {
     -Session session
     -SessionRepository repository
     -boolean stopped
+    +isRecording() : boolean
     +stop() : int
   }
 }

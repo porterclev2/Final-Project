@@ -36,6 +36,10 @@ public class SessionRecorder implements ReadingListener {
         System.out.println("Disconnected, partial session saved (" + session.size() + " readings)");
     }
 
+    public synchronized boolean isRecording() {
+        return !stopped;
+    }
+
     public synchronized int stop() {
         if (!stopped) {
             stopped = true;
