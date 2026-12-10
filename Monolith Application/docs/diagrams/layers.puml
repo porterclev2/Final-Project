@@ -1,0 +1,22 @@
+@startuml layers
+skinparam componentStyle rectangle
+skinparam linetype ortho
+skinparam nodesep 60
+skinparam ranksep 70
+skinparam legendBackgroundColor #FFFFFF
+title Layers
+
+actor Driver
+
+package "Application JAR" {
+  component "app\nObdApp, BleObdReader" as APP
+  component "model\nSession, Reading" as Model
+}
+
+node "OBD-II Adapter" as Adapter
+database "sessions/*.csv" as Files
+
+Driver --> APP
+APP --> Adapter
+APP --> Files
+@enduml

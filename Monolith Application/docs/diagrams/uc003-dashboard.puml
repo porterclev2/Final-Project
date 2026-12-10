@@ -1,0 +1,19 @@
+@startuml uc003-dashboard
+skinparam legendBackgroundColor #FFFFFF
+title UC-003 View Live Dashboard
+autonumber
+
+actor Driver
+participant ObdApp as UI
+participant BleObdReader as R
+
+Driver -> UI : choose "Dashboard"
+loop every 1 second until Enter
+  loop each sensor name
+    UI -> R : read(sensor name)
+    R --> UI : value
+  end
+  UI --> Driver : print "Speed 60 km/h  RPM 2100 ..."
+end
+Driver -> UI : press Enter
+@enduml

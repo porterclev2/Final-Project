@@ -1,0 +1,12 @@
+@startuml uc006-summary
+skinparam legendBackgroundColor #FFFFFF
+title UC-006 View Trip Summary
+autonumber
+
+actor Driver
+participant ObdApp as UI
+
+Driver -> UI : choose "Summary", pick session
+UI -> UI : showSummary(): loop over readings to compute\nduration, distance, avg/max speed, max RPM, max coolant
+UI --> Driver : print table ("N/A" for missing sensors)
+@enduml

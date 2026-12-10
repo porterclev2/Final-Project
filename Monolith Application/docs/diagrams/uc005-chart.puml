@@ -1,0 +1,25 @@
+@startuml uc005-chart
+skinparam legendBackgroundColor #FFFFFF
+title UC-005 View Sensor History Chart
+autonumber
+
+actor Driver
+participant ObdApp as UI
+participant Session as S
+
+Driver -> UI : choose "Chart"
+UI -> UI : read static sessions list
+UI --> Driver : show session list
+Driver -> UI : pick session
+UI -> S : collect sensor names from readings
+UI --> Driver : show sensors
+Driver -> UI : pick sensor
+UI -> S : loop readings where\nsensor.equals(name)
+S --> UI : readings
+alt readings exist
+  UI -> UI : draw ASCII chart
+  UI --> Driver : print chart
+else no readings
+  UI --> Driver : "No data"
+end
+@enduml

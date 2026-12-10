@@ -1,0 +1,25 @@
+@startuml uc007-codes
+skinparam legendBackgroundColor #FFFFFF
+title UC-007 Read Diagnostic Trouble Codes
+autonumber
+
+actor Driver
+participant ObdApp as UI
+participant BleObdReader as R
+participant "Veepeak\nOBDCheck BLE+" as V
+
+Driver -> UI : choose "Read Codes"
+UI -> R : readCodes()
+R -> V : write "03"
+V --> R : "43 03 01 00 00 00 00"
+R --> UI : ["P0301"]
+loop each code
+  UI -> R : describeCode(code)
+  R --> UI : description or "Unknown code"
+end
+alt codes found
+  UI --> Driver : print code and description
+else empty
+  UI --> Driver : "No trouble codes found"
+end
+@enduml

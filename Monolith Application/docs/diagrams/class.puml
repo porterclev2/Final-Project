@@ -1,0 +1,56 @@
+@startuml class
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+skinparam nodesep 60
+skinparam ranksep 70
+skinparam legendBackgroundColor #FFFFFF
+hide empty members
+left to right direction
+set separator none
+title Step 1: Initial
+
+package app {
+  class ObdApp {
+    -{static} Scanner scanner
+    -{static} BleObdReader reader
+    -{static} List<Session> sessions
+    -{static} Session recording
+    -{static} Thread recordThread
+    +{static} main(String[] args)
+    -{static} connect()
+    -{static} showDashboard()
+    -{static} startRecording()
+    -{static} stopRecording()
+    -{static} importCsv()
+    -{static} saveSession(Session session)
+    -{static} loadSessions()
+    -{static} showChart()
+    -{static} showSummary()
+    -{static} readCodes()
+  }
+  class BleObdReader {
+    -Peripheral peripheral
+    -boolean simulated
+    +connect(String deviceName)
+    +read(String sensor) : double
+    +readCodes() : List<String>
+    +describeCode(String code) : String
+  }
+}
+
+package model {
+  class Session {
+    +String name
+    +List<Reading> readings
+  }
+  class Reading {
+    +long time
+    +String sensor
+    +double value
+  }
+}
+
+ObdApp --> BleObdReader
+ObdApp --> "*" Session
+Session *-- "*" Reading
+@enduml

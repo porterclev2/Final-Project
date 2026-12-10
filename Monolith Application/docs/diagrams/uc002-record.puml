@@ -1,0 +1,31 @@
+@startuml uc002-record
+skinparam legendBackgroundColor #FFFFFF
+title UC-002 Record Live Sensor Data
+autonumber
+
+actor Driver
+participant ObdApp as UI
+participant "recordThread" as T
+participant BleObdReader as R
+participant Session as S
+
+Driver -> UI : choose "Start Recording"
+UI -> S ** : new Session()
+UI -> T ** : start polling thread
+loop every 1 second
+  loop each sensor name
+    T -> R : read(sensor name)
+    R --> T : value
+  end
+  T -> S : readings.add(reading)
+end
+alt driver stops
+  Driver -> UI : choose "Stop Recording"
+  UI -> T : stop and join
+  UI -> UI : sessions.add(session)\nsaveSession(session)
+  UI --> Driver : "Saved N readings"
+else connection drops
+  T -> UI : saveSession(session)
+  T --> Driver : "Disconnected, partial session saved"
+end
+@enduml
