@@ -6,12 +6,14 @@ autonumber
 actor Driver
 participant ObdApp as UI
 participant "dashboard listener\n(anonymous ReadingListener)" as D
+participant ObdAnalyticsFacade as F
 participant LiveMonitor as M
 participant Elm327Adapter as A
 
 Driver -> UI : choose "Dashboard"
 UI -> D ** : new ReadingListener() {...}
-UI -> M : addListener(listener)
+UI -> F : addListener(listener)
+F -> M : addListener(listener)
 loop every 1 second until Enter
   M -> A : readSensor(type) for each SensorType
   A --> M : values
@@ -23,5 +25,6 @@ opt connection drops
   D --> Driver : "Disconnected"
 end
 Driver -> UI : press Enter
-UI -> M : removeListener(listener)
+UI -> F : removeListener(listener)
+F -> M : removeListener(listener)
 @enduml

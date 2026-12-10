@@ -5,19 +5,22 @@ autonumber
 
 actor Driver
 participant ObdApp as UI
+participant ObdAnalyticsFacade as F
 participant Elm327Adapter as A
 participant ObdConnection as C
 participant DtcDictionary as Dict
 
 Driver -> UI : choose "Read Codes"
-UI -> A : readTroubleCodes()
+UI -> F : readTroubleCodes()
+F -> A : readTroubleCodes()
 A -> C : send("03")
 C --> A : "43 03 01 00 00 00 00"
-A --> UI : ["P0301"]
+A --> F : ["P0301"]
 loop each code
-  UI -> Dict : describe(code)
-  Dict --> UI : description or "Unknown code"
+  F -> Dict : describe(code)
+  Dict --> F : description or "Unknown code"
 end
+F --> UI : List<TroubleCode>
 alt codes found
   UI --> Driver : print code and description
 else empty

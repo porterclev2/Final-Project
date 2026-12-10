@@ -7,21 +7,14 @@ skinparam legendBackgroundColor #FFFFFF
 hide empty members
 left to right direction
 set separator none
-title Step 7: TripSummary (Strategy)
+title Step 8: ObdAnalyticsFacade (Facade)
 
 package app {
   class ObdApp {
     -{static} Scanner scanner
-    -{static} ObdConnection connection
-    -{static} VehicleDataSource source
-    -{static} DtcDictionary dtcDictionary
-    -{static} LiveMonitor monitor
-    -{static} SessionRecorder recorder
-    -{static} SessionRepository repository
-    -{static} TripSummary tripSummary
+    -{static} ObdAnalyticsFacade facade
     +{static} main(String[] args)
     -{static} connect()
-    -{static} disconnect()
     -{static} showDashboard()
     -{static} startRecording()
     -{static} stopRecording()
@@ -29,6 +22,29 @@ package app {
     -{static} showChart()
     -{static} showSummary()
     -{static} readCodes()
+  }
+}
+
+package service {
+  class ObdAnalyticsFacade {
+    -VehicleDataSource source
+    -LiveMonitor monitor
+    -SessionRecorder recorder
+    -SessionRepository repository
+    -TripSummary tripSummary
+    -DtcDictionary dtcDictionary
+    +scanDevices() : List<String>
+    +connect(String device)
+    +isConnected() : boolean
+    +addListener(ReadingListener listener)
+    +removeListener(ReadingListener listener)
+    +startRecording()
+    +stopRecording() : int
+    +importCsv(Path file) : ImportResult
+    +listSessions() : List<Session>
+    +readingsFor(Session session, SensorType sensor) : List<Reading>
+    +summarize(Session session) : Map<String, OptionalDouble>
+    +readTroubleCodes() : List<TroubleCode>
   }
 }
 
@@ -160,36 +176,41 @@ package model {
     +unit() : String
     +decode(String hex) : double
   }
+  class TroubleCode <<record>> {
+    +String code
+    +String description
+  }
 }
 
 Session *-- "*" Reading
 Reading --> SensorType
-ObdApp ..> ConnectionFactory
-ObdApp --> ObdConnection
 ConnectionFactory ..> ObdConnection : creates
 ObdConnection <|.. BleObdConnection
 ObdConnection <|.. SimulatedObdConnection
-ObdApp --> VehicleDataSource
-ObdApp --> DtcDictionary
 VehicleDataSource <|.. Elm327Adapter
 Elm327Adapter --> ObdConnection
-ObdApp --> LiveMonitor
-ObdApp --> SessionRecorder
 ObdApp ..> ReadingListener : dashboard
 LiveMonitor --> VehicleDataSource
 LiveMonitor o-- "*" ReadingListener
 ReadingListener <|.. SessionRecorder
 SessionRecorder --> Session
-ObdApp --> SessionRepository
 SessionRecorder --> SessionRepository
 SessionRepository o-- "*" Session
 SessionRepository ..> CsvSessionFile
 CsvSessionFile ..> ImportResult
 CsvSessionFile ..> InvalidFileException : throws
-ObdApp --> TripSummary
 TripSummary o-- "*" SummaryStatistic
 SummaryStatistic <|.. DurationStatistic
 SummaryStatistic <|.. DistanceStatistic
 SummaryStatistic <|.. AverageStatistic
 SummaryStatistic <|.. MaxStatistic
+ObdApp --> ObdAnalyticsFacade
+ObdAnalyticsFacade ..> ConnectionFactory
+ObdAnalyticsFacade --> VehicleDataSource
+ObdAnalyticsFacade --> LiveMonitor
+ObdAnalyticsFacade --> SessionRecorder
+ObdAnalyticsFacade --> SessionRepository
+ObdAnalyticsFacade --> TripSummary
+ObdAnalyticsFacade --> DtcDictionary
+ObdAnalyticsFacade ..> TroubleCode
 @enduml

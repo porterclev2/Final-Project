@@ -5,11 +5,13 @@ autonumber
 
 actor Driver
 participant ObdApp as UI
+participant ObdAnalyticsFacade as F
 participant TripSummary as T
 participant SummaryStatistic as Stat
 
 Driver -> UI : choose "Summary", pick session
-UI -> T : calculate(session)
+UI -> F : summarize(session)
+F -> T : calculate(session)
 loop each statistic (duration, distance, avg/max speed, max RPM, max coolant)
   T -> Stat : calculate(session)
   Stat --> T : value or empty

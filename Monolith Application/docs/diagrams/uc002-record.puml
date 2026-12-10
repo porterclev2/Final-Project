@@ -5,14 +5,16 @@ autonumber
 
 actor Driver
 participant ObdApp as UI
+participant ObdAnalyticsFacade as F
 participant LiveMonitor as M
 participant Elm327Adapter as A
 participant SessionRecorder as R
 participant SessionRepository as Repo
 
 Driver -> UI : choose "Start Recording"
-UI -> R ** : new SessionRecorder(new Session, repository)
-UI -> M : addListener(recorder)
+UI -> F : startRecording()
+F -> R ** : new SessionRecorder(new Session, repository)
+F -> M : addListener(recorder)
 loop every 1 second
   loop each SensorType
     M -> A : readSensor(type)
@@ -23,8 +25,9 @@ loop every 1 second
 end
 alt driver stops
   Driver -> UI : choose "Stop Recording"
-  UI -> M : removeListener(recorder)
-  UI -> R : stop()
+  UI -> F : stopRecording()
+  F -> M : removeListener(recorder)
+  F -> R : stop()
   R -> Repo : save(session)
   R --> UI : reading count
   UI --> Driver : "Saved N readings"

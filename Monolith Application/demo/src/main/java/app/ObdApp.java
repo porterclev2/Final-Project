@@ -3,9 +3,6 @@ package app;
 import java.io.IOException;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
-import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -13,42 +10,22 @@ import java.util.Map;
 import java.util.OptionalDouble;
 import java.util.Scanner;
 
-import analysis.TripSummary;
 import model.Reading;
 import model.SensorType;
 import model.Session;
-import monitor.LiveMonitor;
+import model.TroubleCode;
 import monitor.ReadingListener;
-import monitor.SessionRecorder;
-import obd.ConnectionFactory;
-import obd.DtcDictionary;
-import obd.Elm327Adapter;
-import obd.ObdConnection;
-import obd.VehicleDataSource;
-import storage.CsvSessionFile;
+import service.ObdAnalyticsFacade;
 import storage.ImportResult;
 import storage.InvalidFileException;
-import storage.SessionRepository;
 
 public class ObdApp {
     private static Scanner scanner;
-    private static ObdConnection connection;
-    private static VehicleDataSource source;
-    private static DtcDictionary dtcDictionary;
-    private static LiveMonitor monitor;
-    private static volatile SessionRecorder recorder;
-    private static SessionRepository repository;
-    private static TripSummary tripSummary;
+    private static ObdAnalyticsFacade facade;
 
     public static void main(String[] args) {
         scanner = new Scanner(System.in);
-        connection = null;
-        source = null;
-        dtcDictionary = new DtcDictionary();
-        monitor = null;
-        recorder = null;
-        repository = SessionRepository.getInstance();
-        tripSummary = new TripSummary();
+        facade = new ObdAnalyticsFacade();
         while (true) {
             System.out.println();
             System.out.println("1. Connect");
@@ -61,14 +38,8 @@ public class ObdApp {
             System.out.println("8. Read Codes");
             System.out.println("0. Exit");
             System.out.print("Choose: ");
-            if (!scanner.hasNextLine()) {
-                if (recorder != null) {
-                    stopRecording();
-                }
-                disconnect();
-                return;
-            }
-            switch (scanner.nextLine().trim()) {
+            String choice = scanner.hasNextLine() ? scanner.nextLine().trim() : "0";
+            switch (choice) {
                 case "1" -> connect();
                 case "2" -> showDashboard();
                 case "3" -> startRecording();
@@ -78,10 +49,10 @@ public class ObdApp {
                 case "7" -> showSummary();
                 case "8" -> readCodes();
                 case "0" -> {
-                    if (recorder != null) {
-                        stopRecording();
+                    try {
+                        System.out.println("Saved " + facade.stopRecording() + " readings");
+                    } catch (IllegalStateException e) {
                     }
-                    disconnect();
                     System.out.println("Goodbye");
                     return;
                 }
@@ -91,19 +62,14 @@ public class ObdApp {
     }
 
     private static void connect() {
-        System.out.println("Devices: " + String.join(", ", ConnectionFactory.scanDevices()));
+        System.out.println("Devices: " + String.join(", ", facade.scanDevices()));
         System.out.print("Device name (VEEPEAK or SIMULATED): ");
         String name = scanner.nextLine().trim();
         if (name.isEmpty()) {
             name = "VEEPEAK";
         }
-        disconnect();
         try {
-            connection = ConnectionFactory.create(name);
-            source = new Elm327Adapter(connection);
-            source.initialize();
-            monitor = new LiveMonitor(source);
-            monitor.start();
+            facade.connect(name);
             System.out.println("Connected to " + name);
         } catch (RuntimeException | LinkageError e) {
             System.out.println("No adapter found. Check ignition, adapter and that no phone is connected ("
@@ -111,25 +77,8 @@ public class ObdApp {
         }
     }
 
-    private static void disconnect() {
-        if (connection == null) {
-            return;
-        }
-        if (monitor != null) {
-            monitor.stop();
-        }
-        try {
-            connection.close();
-        } catch (RuntimeException e) {
-            System.out.println("Could not close connection: " + e.getMessage());
-        }
-        connection = null;
-        source = null;
-        monitor = null;
-    }
-
     private static void showDashboard() {
-        if (source == null) {
+        if (!facade.isConnected()) {
             System.out.println("Not connected. Choose Connect first");
             return;
         }
@@ -162,39 +111,25 @@ public class ObdApp {
                 System.out.println("Disconnected");
             }
         };
-        monitor.addListener(dashboard);
+        facade.addListener(dashboard);
         scanner.nextLine();
-        monitor.removeListener(dashboard);
+        facade.removeListener(dashboard);
     }
 
     private static void startRecording() {
-        if (source == null) {
-            System.out.println("Not connected. Choose Connect first");
-            return;
+        try {
+            facade.startRecording();
+        } catch (IllegalStateException e) {
+            System.out.println(e.getMessage());
         }
-        if (recorder != null && recorder.isRecording()) {
-            System.out.println("Already recording");
-            return;
-        }
-        Session session = new Session(LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss")),
-                Instant.now());
-        recorder = new SessionRecorder(session, repository);
-        monitor.addListener(recorder);
-        System.out.println("Recording session " + session.getName());
     }
 
     private static void stopRecording() {
-        SessionRecorder current = recorder;
-        if (current == null || !current.isRecording()) {
-            System.out.println("Not recording");
-            return;
+        try {
+            System.out.println("Saved " + facade.stopRecording() + " readings");
+        } catch (IllegalStateException e) {
+            System.out.println(e.getMessage());
         }
-        if (monitor != null) {
-            monitor.removeListener(current);
-        }
-        int count = current.stop();
-        recorder = null;
-        System.out.println("Saved " + count + " readings");
     }
 
     private static void importCsv() {
@@ -202,7 +137,7 @@ public class ObdApp {
         String input = scanner.nextLine().trim();
         ImportResult result;
         try {
-            result = CsvSessionFile.read(Path.of(input));
+            result = facade.importCsv(Path.of(input));
         } catch (InvalidFileException e) {
             System.out.println(e.getMessage());
             return;
@@ -210,12 +145,11 @@ public class ObdApp {
             System.out.println("Could not read " + input);
             return;
         }
-        repository.save(result.session());
         System.out.println("Imported " + result.session().size() + " readings, skipped " + result.skippedRows() + " rows");
     }
 
     private static void showChart() {
-        List<Session> sessions = repository.findAll();
+        List<Session> sessions = facade.listSessions();
         if (sessions.isEmpty()) {
             System.out.println("No sessions");
             return;
@@ -247,7 +181,7 @@ public class ObdApp {
             System.out.println("Invalid sensor");
             return;
         }
-        List<Reading> readings = session.readingsFor(sensor);
+        List<Reading> readings = facade.readingsFor(session, sensor);
         int width = Math.min(60, readings.size());
         int height = 10;
         double min = Double.MAX_VALUE;
@@ -274,7 +208,7 @@ public class ObdApp {
     }
 
     private static void showSummary() {
-        List<Session> sessions = repository.findAll();
+        List<Session> sessions = facade.listSessions();
         if (sessions.isEmpty()) {
             System.out.println("No sessions");
             return;
@@ -293,7 +227,7 @@ public class ObdApp {
         Map<String, String> formats = Map.of("Duration", "%.0f s", "Distance", "%.2f km", "Average speed", "%.1f km/h",
                 "Max speed", "%.1f km/h", "Max RPM", "%.0f rpm", "Max coolant", "%.0f C");
         System.out.println("Summary of " + session.getName());
-        for (Map.Entry<String, OptionalDouble> result : tripSummary.calculate(session).entrySet()) {
+        for (Map.Entry<String, OptionalDouble> result : facade.summarize(session).entrySet()) {
             OptionalDouble value = result.getValue();
             System.out.println(String.format("%-15s %s", result.getKey(), value.isPresent()
                     ? String.format(formats.getOrDefault(result.getKey(), "%.2f"), value.getAsDouble()) : "N/A"));
@@ -301,13 +235,13 @@ public class ObdApp {
     }
 
     private static void readCodes() {
-        if (source == null) {
+        if (!facade.isConnected()) {
             System.out.println("Not connected. Choose Connect first");
             return;
         }
-        List<String> codes;
+        List<TroubleCode> codes;
         try {
-            codes = source.readTroubleCodes();
+            codes = facade.readTroubleCodes();
         } catch (RuntimeException e) {
             System.out.println("Could not read codes: " + e.getMessage());
             return;
@@ -316,8 +250,8 @@ public class ObdApp {
             System.out.println("No trouble codes found");
             return;
         }
-        for (String code : codes) {
-            System.out.println(code + "  " + dtcDictionary.describe(code));
+        for (TroubleCode code : codes) {
+            System.out.println(code.code() + "  " + code.description());
         }
     }
 }

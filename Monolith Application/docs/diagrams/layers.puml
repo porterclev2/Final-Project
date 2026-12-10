@@ -10,6 +10,7 @@ actor Driver
 
 package "Application JAR" {
   component "app\nObdApp" as APP
+  component "service\nObdAnalyticsFacade" as Service
   component "monitor\nLiveMonitor" as Monitor
   component "analysis\nTripSummary" as Analysis
   component "storage\nSessionRepository" as Storage
@@ -21,10 +22,11 @@ node "OBD-II Adapter" as Adapter
 database "sessions/*.csv" as Files
 
 Driver --> APP
-APP --> Obd
-APP --> Monitor
-APP --> Analysis
-APP --> Storage
+APP --> Service
+Service --> Monitor
+Service --> Analysis
+Service --> Storage
+Service --> Obd
 Monitor --> Obd
 Obd --> Adapter
 Storage --> Files

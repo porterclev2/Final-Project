@@ -5,18 +5,21 @@ autonumber
 
 actor Driver
 participant ObdApp as UI
+participant ObdAnalyticsFacade as F
 participant SessionRepository as Repo
 participant Session as S
 
 Driver -> UI : choose "Chart"
-UI -> Repo : findAll()
+UI -> F : listSessions()
+F -> Repo : findAll()
 Repo --> UI : sessions
 UI --> Driver : show session list
 Driver -> UI : pick session
 UI -> S : sensors()
 UI --> Driver : show sensors
 Driver -> UI : pick sensor
-UI -> S : readingsFor(sensor)
+UI -> F : readingsFor(session, sensor)
+F -> S : readingsFor(sensor)
 S --> UI : readings
 alt readings exist
   UI -> UI : draw ASCII chart
