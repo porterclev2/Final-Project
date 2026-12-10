@@ -82,6 +82,27 @@ public class ObdAppTest {
     }
 
     @Test
+    public void testConnectAgainReplacesConnection() throws Exception {
+        start();
+        app.connectSimulated();
+        app.connectSimulated();
+        app.send("2");
+        app.waitFor("Speed ");
+        app.send("");
+        app.waitFor("Choose: ");
+    }
+
+    @Test
+    public void testExitClosesConnection() throws Exception {
+        start();
+        app.connectSimulated();
+        app.send("0");
+        app.waitFor("Goodbye");
+        app.join();
+        assertFalse(app.output().contains("Could not close connection"));
+    }
+
+    @Test
     public void testShowDashboardRequiresConnection() throws Exception {
         start();
         app.send("2");

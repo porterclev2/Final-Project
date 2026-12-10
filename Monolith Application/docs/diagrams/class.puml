@@ -12,12 +12,14 @@ title Step 3: ObdConnection (Factory)
 package app {
   class ObdApp {
     -{static} Scanner scanner
+    -{static} ObdConnection connection
     -{static} BleObdReader reader
     -{static} List<Session> sessions
     -{static} Session recording
     -{static} Thread recordThread
     +{static} main(String[] args)
     -{static} connect()
+    -{static} disconnect()
     -{static} showDashboard()
     -{static} startRecording()
     -{static} stopRecording()
@@ -52,6 +54,7 @@ package obd {
   class SimulatedObdConnection
   class ConnectionFactory {
     +{static} SIMULATED : String
+    -{static} Map<String, Peripheral> devices
     +{static} scanDevices() : List<String>
     +{static} create(String device) : ObdConnection
   }
@@ -94,6 +97,7 @@ Session *-- "*" Reading
 Reading --> SensorType
 BleObdReader ..> SensorType
 ObdApp ..> ConnectionFactory
+ObdApp --> ObdConnection
 ConnectionFactory ..> ObdConnection : creates
 ObdConnection <|.. BleObdConnection
 ObdConnection <|.. SimulatedObdConnection

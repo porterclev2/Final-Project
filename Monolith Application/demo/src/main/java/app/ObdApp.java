@@ -21,9 +21,11 @@ import model.Reading;
 import model.SensorType;
 import model.Session;
 import obd.ConnectionFactory;
+import obd.ObdConnection;
 
 public class ObdApp {
     private static Scanner scanner;
+    private static ObdConnection connection;
     private static BleObdReader reader;
     private static List<Session> sessions;
     private static volatile Session recording;
@@ -31,6 +33,7 @@ public class ObdApp {
 
     public static void main(String[] args) {
         scanner = new Scanner(System.in);
+        connection = null;
         reader = null;
         sessions = Collections.synchronizedList(new ArrayList<>());
         recording = null;
@@ -52,6 +55,7 @@ public class ObdApp {
                 if (recording != null) {
                     stopRecording();
                 }
+                disconnect();
                 return;
             }
             switch (scanner.nextLine().trim()) {
@@ -67,6 +71,7 @@ public class ObdApp {
                     if (recording != null) {
                         stopRecording();
                     }
+                    disconnect();
                     System.out.println("Goodbye");
                     return;
                 }
@@ -82,13 +87,28 @@ public class ObdApp {
         if (name.isEmpty()) {
             name = "VEEPEAK";
         }
+        disconnect();
         try {
-            reader = new BleObdReader(ConnectionFactory.create(name));
+            connection = ConnectionFactory.create(name);
+            reader = new BleObdReader(connection);
             System.out.println("Connected to " + name);
         } catch (RuntimeException | LinkageError e) {
             System.out.println("No adapter found. Check ignition, adapter and that no phone is connected ("
                     + e.getMessage() + ")");
         }
+    }
+
+    private static void disconnect() {
+        if (connection == null) {
+            return;
+        }
+        try {
+            connection.close();
+        } catch (RuntimeException e) {
+            System.out.println("Could not close connection: " + e.getMessage());
+        }
+        connection = null;
+        reader = null;
     }
 
     private static void showDashboard() {

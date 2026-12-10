@@ -1,7 +1,9 @@
 package obd;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.simplejavable.Adapter;
 import org.simplejavable.Peripheral;
@@ -9,8 +11,10 @@ import org.simplejavable.Peripheral;
 public class ConnectionFactory {
     public static final String SIMULATED = "SIMULATED";
 
+    private static final Map<String, Peripheral> devices = new LinkedHashMap<>();
+
     public static List<String> scanDevices() {
-        List<String> devices = new ArrayList<>();
+        devices.clear();
         try {
             if (Adapter.isBluetoothEnabled() && !Adapter.getAdapters().isEmpty()) {
                 Adapter adapter = Adapter.getAdapters().get(0);
@@ -18,40 +22,32 @@ public class ConnectionFactory {
                 for (Peripheral found : adapter.scanGetResults()) {
                     String identifier = found.getIdentifier();
                     if (identifier != null && !identifier.isBlank()) {
-                        devices.add(identifier);
+                        devices.put(identifier, found);
                     }
                 }
             }
         } catch (Exception | LinkageError e) {
             devices.clear();
         }
-        devices.add(SIMULATED);
-        return devices;
+        List<String> names = new ArrayList<>(devices.keySet());
+        names.add(SIMULATED);
+        return names;
     }
 
     public static ObdConnection create(String device) {
         if (device.equalsIgnoreCase(SIMULATED)) {
             return new SimulatedObdConnection();
         }
-        if (!Adapter.isBluetoothEnabled()) {
-            throw new IllegalStateException("Bluetooth is off");
-        }
-        List<Adapter> adapters = Adapter.getAdapters();
-        if (adapters.isEmpty()) {
-            throw new IllegalStateException("No Bluetooth adapter");
-        }
-        Adapter adapter = adapters.get(0);
-        try {
-            adapter.scanFor(5000);
-        } catch (Exception e) {
-            throw new IllegalStateException("Scan failed: " + e.getMessage(), e);
-        }
-        for (Peripheral found : adapter.scanGetResults()) {
-            String identifier = found.getIdentifier();
-            if (identifier != null && identifier.toUpperCase().contains(device.toUpperCase())) {
-                return new BleObdConnection(found);
+        for (int attempt = 0; attempt < 2; attempt++) {
+            for (Map.Entry<String, Peripheral> entry : devices.entrySet()) {
+                if (entry.getKey().toUpperCase().contains(device.toUpperCase())) {
+                    return new BleObdConnection(entry.getValue());
+                }
+            }
+            if (attempt == 0) {
+                scanDevices();
             }
         }
-        throw new IllegalStateException("No device named " + device);
+        throw new IllegalStateException(Adapter.isBluetoothEnabled() ? "No device named " + device : "Bluetooth is off");
     }
 }
