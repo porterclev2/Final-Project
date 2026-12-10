@@ -48,6 +48,9 @@ package model {
     -String name
     -Instant startTime
     -List<Reading> readings
+    +getName() : String
+    +getStartTime() : Instant
+    +getReadings() : List<Reading>
     +add(Reading reading)
     +readingsFor(SensorType sensor) : List<Reading>
     +sensors() : Set<SensorType>
@@ -64,9 +67,10 @@ package model {
     COOLANT_TEMP
     THROTTLE
     FUEL_LEVEL
+    +label() : String
     +pid() : String
     +unit() : String
-    +decode(int a, int b) : double
+    +decode(String hex) : double
   }
 }
 

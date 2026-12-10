@@ -81,13 +81,7 @@ public class BleObdReader {
         if (start < 0) {
             return Double.NaN;
         }
-        String data = response.substring(start + 4);
-        if (data.length() < 2) {
-            return Double.NaN;
-        }
-        int a = Integer.parseInt(data.substring(0, 2), 16);
-        int b = data.length() < 4 ? 0 : Integer.parseInt(data.substring(2, 4), 16);
-        return sensor.decode(a, b);
+        return sensor.decode(response.substring(start + 4));
     }
 
     public List<String> readCodes() {

@@ -2,6 +2,7 @@ package model;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -11,9 +12,21 @@ public class Session {
     private final Instant startTime;
     private final List<Reading> readings = new ArrayList<>();
 
-    public Session(String name) {
+    public Session(String name, Instant startTime) {
         this.name = name;
-        this.startTime = Instant.now();
+        this.startTime = startTime;
+    }
+
+    public String getName() {
+        return name;
+    }
+
+    public Instant getStartTime() {
+        return startTime;
+    }
+
+    public List<Reading> getReadings() {
+        return Collections.unmodifiableList(readings);
     }
 
     public void add(Reading reading) {

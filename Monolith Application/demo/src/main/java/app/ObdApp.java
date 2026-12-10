@@ -146,7 +146,8 @@ public class ObdApp {
             System.out.println("Already recording");
             return;
         }
-        Session session = new Session(LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss")));
+        Session session = new Session(LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss")),
+                Instant.now());
         recording = session;
         recordThread = new Thread(() -> {
             while (recording == session) {
@@ -177,7 +178,7 @@ public class ObdApp {
         });
         recordThread.setDaemon(true);
         recordThread.start();
-        System.out.println("Recording session " + nameOf(session));
+        System.out.println("Recording session " + session.getName());
     }
 
     private static void stopRecording() {
@@ -241,7 +242,7 @@ public class ObdApp {
                         continue;
                     }
                     for (SensorType sensor : SensorType.values()) {
-                        if (columnName(sensor).equals(header[i])) {
+                        if (sensor.label().equals(header[i])) {
                             row.add(new Reading(time, sensor, Double.parseDouble(cells[i].trim())));
                         }
                     }
@@ -253,7 +254,8 @@ public class ObdApp {
             readings.addAll(row);
         }
         String fileName = file.getFileName().toString();
-        Session session = new Session(fileName.endsWith(".csv") ? fileName.substring(0, fileName.length() - 4) : fileName);
+        Session session = new Session(fileName.endsWith(".csv") ? fileName.substring(0, fileName.length() - 4) : fileName,
+                readings.isEmpty() ? Instant.now() : readings.get(0).timestamp());
         for (Reading reading : readings) {
             session.add(reading);
         }
@@ -265,13 +267,13 @@ public class ObdApp {
     private static void saveSession(Session session) {
         Path dir = Path.of(System.getProperty("obd.sessions.dir", "sessions"));
         Map<Long, Map<SensorType, Double>> rows = new TreeMap<>();
-        for (Reading reading : allReadings(session)) {
+        for (Reading reading : session.getReadings()) {
             rows.computeIfAbsent(reading.timestamp().toEpochMilli(), t -> new HashMap<>())
                     .put(reading.sensor(), reading.value());
         }
         StringBuilder header = new StringBuilder("timestamp");
         for (SensorType sensor : SensorType.values()) {
-            header.append(',').append(columnName(sensor));
+            header.append(',').append(sensor.label());
         }
         List<String> lines = new ArrayList<>();
         lines.add(header.toString());
@@ -285,7 +287,7 @@ public class ObdApp {
         }
         try {
             Files.createDirectories(dir);
-            Files.write(dir.resolve(nameOf(session) + ".csv"), lines);
+            Files.write(dir.resolve(session.getName() + ".csv"), lines);
         } catch (IOException e) {
             System.out.println("Could not save session: " + e.getMessage());
         }
@@ -332,7 +334,7 @@ public class ObdApp {
                             continue;
                         }
                         for (SensorType sensor : SensorType.values()) {
-                            if (columnName(sensor).equals(header[i].trim())) {
+                            if (sensor.label().equals(header[i].trim())) {
                                 row.add(new Reading(time, sensor, Double.parseDouble(cells[i].trim())));
                             }
                         }
@@ -343,7 +345,8 @@ public class ObdApp {
                 readings.addAll(row);
             }
             String fileName = file.getFileName().toString();
-            Session session = new Session(fileName.substring(0, fileName.length() - 4));
+            Session session = new Session(fileName.substring(0, fileName.length() - 4),
+                    readings.isEmpty() ? Instant.now() : readings.get(0).timestamp());
             for (Reading reading : readings) {
                 session.add(reading);
             }
@@ -373,7 +376,7 @@ public class ObdApp {
             return;
         }
         for (int i = 0; i < sensors.size(); i++) {
-            System.out.println((i + 1) + ". " + columnName(sensors.get(i)));
+            System.out.println((i + 1) + ". " + sensors.get(i).label());
         }
         System.out.print("Sensor: ");
         SensorType sensor;
@@ -401,7 +404,7 @@ public class ObdApp {
             int row = max == min ? 0 : (int) Math.round((value - min) / (max - min) * (height - 1));
             grid[height - 1 - row][column] = '*';
         }
-        System.out.println(columnName(sensor) + " over time (" + readings.size() + " readings)");
+        System.out.println(sensor.label() + " over time (" + readings.size() + " readings)");
         for (int row = 0; row < height; row++) {
             double label = max == min ? max : max - (max - min) * row / (height - 1);
             System.out.println(String.format("%8.1f |", label) + new String(grid[row]));
@@ -434,7 +437,7 @@ public class ObdApp {
         double maxRpm = Double.NaN;
         double maxCoolant = Double.NaN;
         Reading previousSpeed = null;
-        for (Reading reading : allReadings(session)) {
+        for (Reading reading : session.getReadings()) {
             long time = reading.timestamp().toEpochMilli();
             first = Math.min(first, time);
             last = Math.max(last, time);
@@ -452,7 +455,7 @@ public class ObdApp {
                 maxCoolant = Double.isNaN(maxCoolant) ? reading.value() : Math.max(maxCoolant, reading.value());
             }
         }
-        System.out.println("Summary of " + nameOf(session));
+        System.out.println("Summary of " + session.getName());
         System.out.println(String.format("%-15s %s", "Duration",
                 session.size() == 0 ? "N/A" : String.format("%.0f s", (last - first) / 1000.0)));
         System.out.println(String.format("%-15s %s", "Distance",
@@ -486,28 +489,5 @@ public class ObdApp {
         for (String code : codes) {
             System.out.println(code + "  " + reader.describeCode(code));
         }
-    }
-
-    private static String columnName(SensorType sensor) {
-        return switch (sensor) {
-            case SPEED -> "speed";
-            case RPM -> "rpm";
-            case COOLANT_TEMP -> "coolant";
-            case THROTTLE -> "throttle";
-            case FUEL_LEVEL -> "fuel";
-        };
-    }
-
-    private static String nameOf(Session session) {
-        String text = session.toString();
-        return text.substring(0, text.lastIndexOf(" ("));
-    }
-
-    private static List<Reading> allReadings(Session session) {
-        List<Reading> readings = new ArrayList<>();
-        for (SensorType sensor : SensorType.values()) {
-            readings.addAll(session.readingsFor(sensor));
-        }
-        return readings;
     }
 }

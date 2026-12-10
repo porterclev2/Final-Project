@@ -1,43 +1,49 @@
 package model;
 
 public enum SensorType {
-    SPEED("010D", "km/h") {
+    SPEED("speed", "010D", "km/h") {
         @Override
-        public double decode(int a, int b) {
-            return a;
+        public double decode(String hex) {
+            return hex.length() < 2 ? Double.NaN : Integer.parseInt(hex.substring(0, 2), 16);
         }
     },
-    RPM("010C", "rpm") {
+    RPM("rpm", "010C", "rpm") {
         @Override
-        public double decode(int a, int b) {
-            return (a * 256 + b) / 4.0;
+        public double decode(String hex) {
+            return hex.length() < 4 ? Double.NaN : Integer.parseInt(hex.substring(0, 4), 16) / 4.0;
         }
     },
-    COOLANT_TEMP("0105", "C") {
+    COOLANT_TEMP("coolant", "0105", "C") {
         @Override
-        public double decode(int a, int b) {
-            return a - 40;
+        public double decode(String hex) {
+            return hex.length() < 2 ? Double.NaN : Integer.parseInt(hex.substring(0, 2), 16) - 40;
         }
     },
-    THROTTLE("0111", "%") {
+    THROTTLE("throttle", "0111", "%") {
         @Override
-        public double decode(int a, int b) {
-            return a * 100.0 / 255;
+        public double decode(String hex) {
+            return hex.length() < 2 ? Double.NaN : Integer.parseInt(hex.substring(0, 2), 16) * 100.0 / 255;
         }
     },
-    FUEL_LEVEL("012F", "%") {
+    FUEL_LEVEL("fuel", "012F", "%") {
         @Override
-        public double decode(int a, int b) {
-            return a * 100.0 / 255;
+        public double decode(String hex) {
+            return hex.length() < 2 ? Double.NaN : Integer.parseInt(hex.substring(0, 2), 16) * 100.0 / 255;
         }
     };
 
+    private final String label;
     private final String pid;
     private final String unit;
 
-    SensorType(String pid, String unit) {
+    SensorType(String label, String pid, String unit) {
+        this.label = label;
         this.pid = pid;
         this.unit = unit;
+    }
+
+    public String label() {
+        return label;
     }
 
     public String pid() {
@@ -48,5 +54,5 @@ public enum SensorType {
         return unit;
     }
 
-    public abstract double decode(int a, int b);
+    public abstract double decode(String hex);
 }

@@ -1,6 +1,7 @@
 package model;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
@@ -11,23 +12,40 @@ import org.junit.jupiter.api.Test;
 public class SessionTest {
 
     Instant start = Instant.ofEpochMilli(0);
-    Session session = new Session("trip");
+    Session session = new Session("trip", start);
     Reading rpm = new Reading(start, SensorType.RPM, 1500);
     Reading speed = new Reading(start, SensorType.SPEED, 30);
     Reading laterRpm = new Reading(Instant.ofEpochMilli(1000), SensorType.RPM, 1600);
 
     @Test
     public void testConstructor() {
-        assertEquals("trip (0 readings)", session.toString());
-        assertEquals(0, session.size());
+        assertEquals("trip", session.getName());
+        assertEquals(start, session.getStartTime());
+        assertTrue(session.getReadings().isEmpty());
+    }
+
+    @Test
+    public void testGetName() {
+        assertEquals("trip", session.getName());
+    }
+
+    @Test
+    public void testGetStartTime() {
+        assertEquals(start, session.getStartTime());
+    }
+
+    @Test
+    public void testGetReadingsIsUnmodifiable() {
+        session.add(speed);
+        assertEquals(List.of(speed), session.getReadings());
+        assertThrows(UnsupportedOperationException.class, () -> session.getReadings().add(rpm));
     }
 
     @Test
     public void testAdd() {
         session.add(rpm);
         session.add(speed);
-        assertEquals(List.of(rpm), session.readingsFor(SensorType.RPM));
-        assertEquals(List.of(speed), session.readingsFor(SensorType.SPEED));
+        assertEquals(List.of(rpm, speed), session.getReadings());
     }
 
     @Test
