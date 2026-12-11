@@ -12,6 +12,7 @@ participant TaskingService as TS
 participant TelescopeWorker as TW
 
 == Telescopes report their status ==
+TW -> TC : announce() when the telescope starts:\nPOST /telescopes/{id}/status PARKED
 TW -> TC : POST /telescopes/{id}/status {status, taskId}
 TC -> TS : updateTelescope(status)
 TS -> TS : telescopes.put(id, status);\ntask IN_PROGRESS if a task is set

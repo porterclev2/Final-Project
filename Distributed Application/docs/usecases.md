@@ -136,10 +136,10 @@ The first rule that applies decides the level.
 | **Use Case** | Monitor Telescope Fleet |
 | **Primary Actor** | Analyst |
 | **Goal in Context** | The analyst wants to know what every telescope is doing and how the observation tasks are progressing. |
-| **Preconditions** | The telescopes have started and reported their status at least once. |
+| **Preconditions** | The telescopes have started. |
 | **Trigger** | The analyst lists telescopes or tasks. |
-| **Scenario** | 1. Each telescope reports its mode and current task every time its mode changes.<br>2. The analyst asks for the telescopes.<br>3. The system returns each telescope's mode, current task and last update time.<br>4. The analyst asks for tasks, optionally filtered by status.<br>5. The system returns the matching tasks with their target, telescope and status. |
-| **Exceptions** | 1a. A telescope has never reported: it is not listed.<br>4a. The status is not a known value: the system returns `400 Bad Request`. |
+| **Scenario** | 1. Each telescope reports PARKED when it starts, then its mode and current task every time its mode changes.<br>2. The analyst asks for the telescopes.<br>3. The system returns each telescope's mode, current task and last update time.<br>4. The analyst asks for tasks, optionally filtered by status.<br>5. The system returns the matching tasks with their target, telescope and status. |
+| **Exceptions** | 1a. A telescope's start-up report was lost: it is not listed until its mode next changes.<br>4a. The status is not a known value: the system returns `400 Bad Request`. |
 | **Priority** | Medium |
 | **Channel to Actor** | REST API (`GET /api/telescopes`, `GET /api/tasks`) |
 | **Secondary Actor** | Telescope Fleet |

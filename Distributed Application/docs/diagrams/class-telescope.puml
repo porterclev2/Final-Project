@@ -51,6 +51,7 @@ package telescope {
     -UUID currentTask
     -double azimuth
     -double altitude
+    +announce()
     +onTask(TaskMessage task, boolean redelivered)
     -setStatus(String status, UUID taskId)
     -slewTo(String targetName)

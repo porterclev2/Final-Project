@@ -10,7 +10,9 @@ import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.amqp.support.AmqpHeaders;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.boot.web.client.RestTemplateBuilder;
+import org.springframework.context.event.EventListener;
 import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClientException;
@@ -44,6 +46,11 @@ public class TelescopeWorker {
         this.timeScale = timeScale;
         this.faultRate = faultRate;
         this.recoverySeconds = recoverySeconds;
+    }
+
+    @EventListener(ApplicationReadyEvent.class)
+    public void announce() {
+        setStatus(status, null);
     }
 
     @RabbitListener(queues = "telescope.tasks")

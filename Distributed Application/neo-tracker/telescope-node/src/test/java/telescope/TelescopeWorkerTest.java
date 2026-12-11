@@ -57,6 +57,24 @@ public class TelescopeWorkerTest {
     }
 
     @Test
+    public void testAnnounceReportsParked() {
+        worker(0.0).announce();
+        TelescopeStatusDto status = reported(1).get(0);
+        assertEquals("scope-1", status.telescopeId());
+        assertEquals("PARKED", status.status());
+        assertNull(status.taskId());
+        assertNotNull(status.updatedAt());
+    }
+
+    @Test
+    public void testAnnounceIgnoresUnreachableTasking() {
+        when(rest.postForEntity(eq(STATUS_URL), any(), eq(Void.class), eq("scope-1")))
+                .thenThrow(new ResourceAccessException("down"));
+        worker(0.0).announce();
+        reported(1);
+    }
+
+    @Test
     public void testOnTaskRunsEveryExposure() {
         worker(0.0).onTask(task, false);
         List<String> statuses = reported(9).stream().map(TelescopeStatusDto::status).toList();

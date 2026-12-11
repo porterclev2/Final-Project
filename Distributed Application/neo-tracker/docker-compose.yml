@@ -82,6 +82,8 @@ services:
     depends_on:
       rabbitmq:
         condition: service_healthy
+      tasking-service:
+        condition: service_healthy
     healthcheck:
       <<: *health
       test: ["CMD", "curl", "-fs", "http://localhost:8084/actuator/health"]
@@ -96,6 +98,8 @@ services:
       TELESCOPE_ID: scope-2
     depends_on:
       rabbitmq:
+        condition: service_healthy
+      tasking-service:
         condition: service_healthy
     healthcheck:
       <<: *health
