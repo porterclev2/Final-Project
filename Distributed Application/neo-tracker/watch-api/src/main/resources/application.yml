@@ -1,0 +1,12 @@
+server:
+  port: 8080
+spring:
+  datasource:
+    url: jdbc:h2:file:./data/watch
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+watch:
+  ingest-url: ${INGEST_URL:http://localhost:8081}
+  tasking-url: ${TASKING_URL:http://localhost:8083}

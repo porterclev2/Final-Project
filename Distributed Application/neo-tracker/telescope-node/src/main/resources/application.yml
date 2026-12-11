@@ -1,0 +1,13 @@
+server:
+  port: 8084
+spring:
+  rabbitmq:
+    listener:
+      simple:
+        prefetch: 1
+telescope:
+  id: ${TELESCOPE_ID:scope-1}
+  tasking-url: ${TASKING_URL:http://localhost:8083}
+  time-scale: ${TELESCOPE_TIME_SCALE:1.0}
+  fault-rate: ${TELESCOPE_FAULT_RATE:0.0}
+  recovery-seconds: ${TELESCOPE_RECOVERY_SECONDS:5}

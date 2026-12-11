@@ -1,0 +1,107 @@
+x-health: &health
+  interval: 5s
+  timeout: 5s
+  retries: 30
+
+services:
+  rabbitmq:
+    image: rabbitmq:4-management
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      <<: *health
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+
+  watch-api:
+    build: ./watch-api
+    ports:
+      - "8080:8080"
+    environment:
+      INGEST_URL: http://ingest-service:8081
+      TASKING_URL: http://tasking-service:8083
+    volumes:
+      - watch-data:/app/data
+    healthcheck:
+      <<: *health
+      test: ["CMD", "curl", "-fs", "http://localhost:8080/actuator/health"]
+
+  ingest-service:
+    build: ./ingest-service
+    ports:
+      - "8081:8081"
+    environment:
+      NASA_API_KEY: ${NASA_API_KEY:-DEMO_KEY}
+      INGEST_OFFLINE: ${INGEST_OFFLINE:-false}
+      INGEST_POLL_INTERVAL: ${INGEST_POLL_INTERVAL:-PT1H}
+      ASSESSMENT_URL: http://assessment-service:8082
+    healthcheck:
+      <<: *health
+      test: ["CMD", "curl", "-fs", "http://localhost:8081/actuator/health"]
+
+  assessment-service:
+    build: ./assessment-service
+    ports:
+      - "8082:8082"
+    environment:
+      TASKING_URL: http://tasking-service:8083
+      WATCH_URL: http://watch-api:8080
+    volumes:
+      - assessment-data:/app/data
+    healthcheck:
+      <<: *health
+      test: ["CMD", "curl", "-fs", "http://localhost:8082/actuator/health"]
+
+  tasking-service:
+    build: ./tasking-service
+    ports:
+      - "8083:8083"
+    environment:
+      SPRING_RABBITMQ_HOST: rabbitmq
+    volumes:
+      - tasking-data:/app/data
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      <<: *health
+      test: ["CMD", "curl", "-fs", "http://localhost:8083/actuator/health"]
+
+  telescope-1:
+    build: ./telescope-node
+    ports:
+      - "8084:8084"
+    environment: &telescope
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SERVER_PORT: 8084
+      TELESCOPE_ID: scope-1
+      TASKING_URL: http://tasking-service:8083
+      TELESCOPE_TIME_SCALE: ${TELESCOPE_TIME_SCALE:-1.0}
+      TELESCOPE_FAULT_RATE: ${TELESCOPE_FAULT_RATE:-0.0}
+      TELESCOPE_RECOVERY_SECONDS: ${TELESCOPE_RECOVERY_SECONDS:-5}
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      <<: *health
+      test: ["CMD", "curl", "-fs", "http://localhost:8084/actuator/health"]
+
+  telescope-2:
+    build: ./telescope-node
+    ports:
+      - "8085:8085"
+    environment:
+      <<: *telescope
+      SERVER_PORT: 8085
+      TELESCOPE_ID: scope-2
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      <<: *health
+      test: ["CMD", "curl", "-fs", "http://localhost:8085/actuator/health"]
+
+volumes:
+  watch-data:
+  assessment-data:
+  tasking-data:

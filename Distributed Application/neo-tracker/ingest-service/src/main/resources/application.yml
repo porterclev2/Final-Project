@@ -1,0 +1,9 @@
+server:
+  port: 8081
+ingest:
+  neows-url: https://api.nasa.gov/neo/rest/v1/feed
+  fireball-url: https://ssd-api.jpl.nasa.gov/fireball.api
+  api-key: ${NASA_API_KEY:DEMO_KEY}
+  offline: ${INGEST_OFFLINE:false}
+  poll-interval: ${INGEST_POLL_INTERVAL:PT1H}
+  assessment-url: ${ASSESSMENT_URL:http://localhost:8082}
