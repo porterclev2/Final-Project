@@ -14,18 +14,11 @@ package ingest {
     +{static} main(String[] args)
   }
   class IngestService {
-    -RestTemplate rest
-    -String neoWsUrl
-    -String fireballUrl
-    -String apiKey
-    -boolean offline
+    -List<DetectionFeed> feeds
     -EventPublisher publisher
     -Set<String> seen
     +poll(UUID pollId, LocalDate from, LocalDate to) : int
     +pollUpcomingWeek()
-    -pollNeoWs(LocalDate from, LocalDate to) : List<ObjectDetected>
-    -pollFireballs(LocalDate from, LocalDate to) : List<ObjectDetected>
-    -readOffline(String resource) : String
   }
   class RabbitConfig <<config>> {
     +pollRequestedQueue() : Queue
@@ -41,6 +34,87 @@ package ingest.messaging {
   }
 }
 
+package ingest.feed {
+  interface DetectionFeed {
+    +name() : String
+    +detect(LocalDate from, LocalDate to) : List<DetectedObject>
+  }
+  class NeoWsFeedAdapter {
+    -RestTemplate rest
+    -String baseUrl
+    -String apiKey
+    -boolean offline
+    +name() : String
+    +detect(LocalDate from, LocalDate to) : List<DetectedObject>
+    -fetch(String url) : String
+    -toDetectedObject(NeoWsObject neo) : DetectedObject
+  }
+  class FireballFeedAdapter {
+    -RestTemplate rest
+    -String baseUrl
+    -boolean offline
+    +name() : String
+    +detect(LocalDate from, LocalDate to) : List<DetectedObject>
+    -fetch(String url) : String
+    -toDetectedObject(List<String> fields, List<String> row) : DetectedObject
+  }
+  class NeoWsFeedResponse <<record>> {
+    Map<String, List<NeoWsObject>> nearEarthObjects
+  }
+  class NeoWsObject <<record>> {
+    String id
+    String name
+    boolean isPotentiallyHazardousAsteroid
+    NeoWsDiameter estimatedDiameter
+    List<NeoWsApproach> closeApproachData
+  }
+  class NeoWsDiameter <<record>> {
+    NeoWsRange meters
+  }
+  class NeoWsRange <<record>> {
+    double estimatedDiameterMin
+    double estimatedDiameterMax
+  }
+  class NeoWsApproach <<record>> {
+    long epochDateCloseApproach
+    NeoWsVelocity relativeVelocity
+    NeoWsDistance missDistance
+  }
+  class NeoWsVelocity <<record>> {
+    String kilometersPerSecond
+  }
+  class NeoWsDistance <<record>> {
+    String kilometers
+  }
+  class FireballResponse <<record>> {
+    List<String> fields
+    List<List<String>> data
+  }
+  class DetectedObject <<record>> {
+    String objectId
+    ObjectKind kind
+    String name
+    Instant approachTime
+    Double diameterMeters
+    Double missDistanceKm
+    Double velocityKps
+    boolean hazardous
+    Double impactEnergyKt
+    +toEvent() : ObjectDetected
+  }
+  class FeedProperties <<record>> {
+    String neoWsUrl
+    String fireballUrl
+    String apiKey
+    boolean offline
+  }
+  class FeedConfig <<config>> {
+    +restTemplate(RestTemplateBuilder builder) : RestTemplate
+    +neoWsFeed(RestTemplate rest, FeedProperties properties) : DetectionFeed
+    +fireballFeed(RestTemplate rest, FeedProperties properties) : DetectionFeed
+  }
+}
+
 package common.messaging {
   class EventPublisher
   abstract class "EventHandler<T extends Event>" as EventHandler
@@ -49,4 +123,19 @@ package common.messaging {
 PollRequestedHandler --> IngestService
 EventHandler <|-- PollRequestedHandler
 IngestService --> EventPublisher
+IngestService o--> "*" DetectionFeed : feeds
+DetectionFeed <|.. NeoWsFeedAdapter
+DetectionFeed <|.. FireballFeedAdapter
+NeoWsFeedAdapter ..> NeoWsFeedResponse
+NeoWsFeedResponse *-- NeoWsObject
+NeoWsObject *-- NeoWsDiameter
+NeoWsDiameter *-- NeoWsRange
+NeoWsObject *-- NeoWsApproach
+NeoWsApproach *-- NeoWsVelocity
+NeoWsApproach *-- NeoWsDistance
+FireballFeedAdapter ..> FireballResponse
+DetectionFeed ..> DetectedObject
+FeedConfig ..> NeoWsFeedAdapter
+FeedConfig ..> FireballFeedAdapter
+FeedConfig ..> FeedProperties
 @enduml

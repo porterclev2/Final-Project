@@ -1,6 +1,7 @@
 package ingest;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import org.junit.jupiter.api.Test;
@@ -10,6 +11,8 @@ import org.springframework.context.ApplicationContext;
 
 import common.messaging.EventPublisher;
 import common.messaging.MessagingConfig;
+import ingest.feed.DetectionFeed;
+import ingest.feed.FeedProperties;
 import ingest.messaging.PollRequestedHandler;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE, properties = "spring.rabbitmq.listener.simple.auto-startup=false")
@@ -24,6 +27,11 @@ public class IngestApplicationTest {
         assertNotNull(context.getBean(PollRequestedHandler.class));
         assertNotNull(context.getBean(EventPublisher.class));
         assertNotNull(context.getBean(MessagingConfig.class));
+        assertEquals(2, context.getBeansOfType(DetectionFeed.class).size());
+        FeedProperties properties = context.getBean(FeedProperties.class);
+        assertEquals("https://api.nasa.gov/neo/rest/v1/feed", properties.neoWsUrl());
+        assertEquals("https://ssd-api.jpl.nasa.gov/fireball.api", properties.fireballUrl());
+        assertNotNull(properties.apiKey());
     }
 
     @Test

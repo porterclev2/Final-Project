@@ -10,6 +10,7 @@ participant WatchService as WS
 queue "RabbitMQ\nneo.events" as MQ
 participant PollRequestedHandler as PH
 participant IngestService as IS
+participant FireballFeedAdapter as FA
 boundary "JPL Fireball API" as API
 participant ObjectDetectedHandler as DH
 participant AssessmentService as AS
@@ -24,14 +25,15 @@ note over IS : pollUpcomingWeek() runs the same poll\nevery hour for today + 7 d
 MQ -> PH : PollRequested
 PH -> PH : onEvent(event): skip duplicate,\nthen handle(event)
 PH -> IS : poll(pollId, from, to)
-IS -> IS : pollFireballs(from, to)
+IS -> FA : detect(from, to)
 alt offline
-  IS -> IS : readOffline("offline/fireballs.json")
+  FA -> FA : fetch(url) reads "offline/fireballs.json"
 else online
-  IS -> API : GET /fireball.api?date-min&date-max
-  API --> IS : JSON
+  FA -> API : GET /fireball.api?date-min&date-max
+  API --> FA : JSON
 end
-IS -> IS : walk Map<String, Object>,\nbuild ObjectDetected
+FA -> FA : parse into FireballResponse,\ntoDetectedObject(...)
+FA --> IS : List<DetectedObject>
 note over IS : A failed feed is logged and skipped;\nthe other feed still runs
 IS -> IS : skip objectIds already seen
 loop each new object
