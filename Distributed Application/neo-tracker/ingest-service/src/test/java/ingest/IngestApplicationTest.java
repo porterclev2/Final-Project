@@ -10,7 +10,7 @@ import org.springframework.context.ApplicationContext;
 
 import common.messaging.EventPublisher;
 import common.messaging.MessagingConfig;
-import ingest.messaging.PollRequestedListener;
+import ingest.messaging.PollRequestedHandler;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE, properties = "spring.rabbitmq.listener.simple.auto-startup=false")
 public class IngestApplicationTest {
@@ -21,7 +21,7 @@ public class IngestApplicationTest {
     @Test
     public void testContextLoads() {
         assertNotNull(context.getBean(IngestService.class));
-        assertNotNull(context.getBean(PollRequestedListener.class));
+        assertNotNull(context.getBean(PollRequestedHandler.class));
         assertNotNull(context.getBean(EventPublisher.class));
         assertNotNull(context.getBean(MessagingConfig.class));
     }

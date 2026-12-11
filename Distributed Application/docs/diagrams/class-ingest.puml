@@ -34,17 +34,19 @@ package ingest {
 }
 
 package ingest.messaging {
-  class PollRequestedListener {
+  class PollRequestedHandler {
     -IngestService service
-    -Set<UUID> processed
-    +onPollRequested(PollRequested event)
+    +receive(PollRequested event)
+    #handle(PollRequested event)
   }
 }
 
 package common.messaging {
   class EventPublisher
+  abstract class "EventHandler<T extends Event>" as EventHandler
 }
 
-PollRequestedListener --> IngestService
+PollRequestedHandler --> IngestService
+EventHandler <|-- PollRequestedHandler
 IngestService --> EventPublisher
 @enduml

@@ -52,37 +52,42 @@ package tasking {
 }
 
 package tasking.messaging {
-  class ObjectAssessedListener {
+  class ObjectAssessedHandler {
     -TaskingService service
-    -Set<UUID> processed
-    +onObjectAssessed(ObjectAssessed event)
+    +receive(ObjectAssessed event)
+    #handle(ObjectAssessed event)
   }
-  class ObservationRequestedListener {
+  class ObservationRequestedHandler {
     -TaskingService service
-    -Set<UUID> processed
-    +onObservationRequested(ObservationRequested event)
+    +receive(ObservationRequested event)
+    #handle(ObservationRequested event)
   }
-  class ObservationStartedListener {
+  class ObservationStartedHandler {
     -TaskingService service
-    -Set<UUID> processed
-    +onObservationStarted(ObservationStarted event)
+    +receive(ObservationStarted event)
+    #handle(ObservationStarted event)
   }
-  class ObservationCompletedListener {
+  class ObservationCompletedHandler {
     -TaskingService service
-    -Set<UUID> processed
-    +onObservationCompleted(ObservationCompleted event)
+    +receive(ObservationCompleted event)
+    #handle(ObservationCompleted event)
   }
 }
 
 package common.messaging {
   class EventPublisher
+  abstract class "EventHandler<T extends Event>" as EventHandler
 }
 
 TaskingService --> TaskRepository
 TaskRepository ..> TaskRecord
 TaskingService --> EventPublisher
-ObjectAssessedListener --> TaskingService
-ObservationRequestedListener --> TaskingService
-ObservationStartedListener --> TaskingService
-ObservationCompletedListener --> TaskingService
+ObjectAssessedHandler --> TaskingService
+EventHandler <|-- ObjectAssessedHandler
+ObservationRequestedHandler --> TaskingService
+EventHandler <|-- ObservationRequestedHandler
+ObservationStartedHandler --> TaskingService
+EventHandler <|-- ObservationStartedHandler
+ObservationCompletedHandler --> TaskingService
+EventHandler <|-- ObservationCompletedHandler
 @enduml

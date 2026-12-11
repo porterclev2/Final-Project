@@ -44,19 +44,21 @@ package assessment {
 }
 
 package assessment.messaging {
-  class ObjectDetectedListener {
+  class ObjectDetectedHandler {
     -AssessmentService service
-    -Set<UUID> processed
-    +onObjectDetected(ObjectDetected event)
+    +receive(ObjectDetected event)
+    #handle(ObjectDetected event)
   }
 }
 
 package common.messaging {
   class EventPublisher
+  abstract class "EventHandler<T extends Event>" as EventHandler
 }
 
 AssessmentService --> AssessmentRepository
 AssessmentRepository ..> Assessment
-ObjectDetectedListener --> AssessmentService
+ObjectDetectedHandler --> AssessmentService
+EventHandler <|-- ObjectDetectedHandler
 AssessmentService --> EventPublisher
 @enduml

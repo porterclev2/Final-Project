@@ -10,8 +10,8 @@ participant WatchService as WS
 participant TelescopeWorker as TW
 participant TaskingService as TS
 queue "RabbitMQ\nneo.events" as MQ
-participant TelescopeStatusListener as TH
-participant TaskStatusListener as KH
+participant TelescopeStatusHandler as TH
+participant TaskStatusHandler as KH
 participant TelescopeViewRepository as TLR
 participant TaskViewRepository as TVR
 
@@ -19,12 +19,12 @@ participant TaskViewRepository as TVR
 TW -> MQ : announce() when the telescope starts:\npublishes telescope.status PARKED
 TW -> MQ : setMode(mode) publishes telescope.status\nTelescopeStatusChanged
 MQ -> TH : TelescopeStatusChanged
-TH -> TH : skip if eventId was processed
+TH -> TH : onEvent(event): skip duplicate,\nthen handle(event)
 TH -> WS : recordTelescope(event)
 WS -> TLR : save(TelescopeView)
 TS -> MQ : publish task.status TaskStatusChanged
 MQ -> KH : TaskStatusChanged
-KH -> KH : skip if eventId was processed
+KH -> KH : onEvent(event): skip duplicate,\nthen handle(event)
 KH -> WS : recordTask(event)
 WS -> TVR : save(TaskView)
 

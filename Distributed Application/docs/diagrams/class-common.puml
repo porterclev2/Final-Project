@@ -156,6 +156,21 @@ package common.messaging {
     +messageConverter() : MessageConverter
     +{static} eventQueue(String name) : Queue
   }
+  abstract class "EventHandler<T extends Event>" as EventHandler {
+    -ProcessedEventStore processed
+    +onEvent(T event)
+    #{abstract} handle(T event)
+  }
+  interface ProcessedEventStore {
+    +contains(UUID eventId) : boolean
+    +add(UUID eventId)
+  }
+  class BoundedProcessedEventStore {
+    -int capacity
+    -Set<UUID> ids
+    +contains(UUID eventId) : boolean
+    +add(UUID eventId)
+  }
 }
 
 Event <|.. PollRequested
@@ -170,6 +185,15 @@ Event <|.. TelescopeStatusChanged
 EventPublisher ..> Routing
 EventPublisher ..> Event
 MessagingConfig ..> Routing
+EventHandler o--> ProcessedEventStore
+ProcessedEventStore <|.. BoundedProcessedEventStore
+EventHandler ..> Event
+
+note bottom of EventHandler
+onEvent is final: skip the event if its eventId
+was processed, call handle(event), then remember
+the id. A failure is rejected to neo.dead-letter.
+end note
 
 note bottom of Routing
 Every event record also has a static of(...)

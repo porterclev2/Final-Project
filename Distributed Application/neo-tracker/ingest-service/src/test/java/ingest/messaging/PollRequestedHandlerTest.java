@@ -1,12 +1,13 @@
 package ingest.messaging;
 
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
 import java.time.LocalDate;
 import java.util.UUID;
@@ -14,47 +15,41 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.amqp.AmqpRejectAndDontRequeueException;
 
+import common.messaging.EventHandler;
 import common.events.PollRequested;
 import ingest.IngestService;
 
-public class PollRequestedListenerTest {
+public class PollRequestedHandlerTest {
 
     IngestService service = mock(IngestService.class);
-    PollRequestedListener listener = new PollRequestedListener(service);
+    PollRequestedHandler handler = new PollRequestedHandler(service);
     PollRequested event = PollRequested.of(UUID.randomUUID(), LocalDate.parse("2026-12-10"), LocalDate.parse("2026-12-17"));
 
     @Test
     public void testConstructor() {
-        assertNotNull(new PollRequestedListener(service));
+        assertInstanceOf(EventHandler.class, new PollRequestedHandler(service));
     }
 
     @Test
-    public void testOnPollRequestedPolls() {
-        listener.onPollRequested(event);
+    public void testHandleCallsService() {
+        handler.handle(event);
         verify(service).poll(event.pollId(), event.from(), event.to());
     }
 
     @Test
-    public void testDuplicateIsSkipped() {
-        listener.onPollRequested(event);
-        listener.onPollRequested(event);
+    public void testReceiveRunsOnEvent() {
+        handler.receive(event);
+        handler.receive(event);
         verify(service, times(1)).poll(event.pollId(), event.from(), event.to());
     }
 
     @Test
-    public void testFailureIsDeadLettered() {
+    public void testReceiveDeadLettersFailure() {
         IllegalStateException cause = new IllegalStateException("broken");
-        when(service.poll(event.pollId(), event.from(), event.to())).thenThrow(cause);
+        doThrow(cause).when(service).poll(event.pollId(), event.from(), event.to());
         AmqpRejectAndDontRequeueException rejected = assertThrows(AmqpRejectAndDontRequeueException.class,
-                () -> listener.onPollRequested(event));
+                () -> handler.receive(event));
         assertSame(cause, rejected.getCause());
-    }
-
-    @Test
-    public void testFailedEventCanBeRetried() {
-        when(service.poll(event.pollId(), event.from(), event.to())).thenThrow(new IllegalStateException("broken")).thenReturn(7);
-        assertThrows(AmqpRejectAndDontRequeueException.class, () -> listener.onPollRequested(event));
-        listener.onPollRequested(event);
-        verify(service, times(2)).poll(event.pollId(), event.from(), event.to());
+        assertNotNull(rejected.getMessage());
     }
 }

@@ -22,9 +22,9 @@ import watch.WatchRuleRepositoryTest;
 import watch.WatchRuleRequestTest;
 import watch.WatchRuleTest;
 import watch.WatchServiceTest;
-import watch.messaging.ObjectAssessedListenerTest;
-import watch.messaging.TaskStatusListenerTest;
-import watch.messaging.TelescopeStatusListenerTest;
+import watch.messaging.ObjectAssessedHandlerTest;
+import watch.messaging.TaskStatusHandlerTest;
+import watch.messaging.TelescopeStatusHandlerTest;
 
 @Suite
 @SelectClasses({WatchApplicationTest.class, WatchControllerTest.class, WatchServiceTest.class, ApiExceptionHandlerTest.class,
@@ -32,7 +32,7 @@ import watch.messaging.TelescopeStatusListenerTest;
         TelescopeViewTest.class, ObjectViewRepositoryTest.class, WatchRuleRepositoryTest.class, AlertRepositoryTest.class,
         TaskViewRepositoryTest.class, TelescopeViewRepositoryTest.class, RabbitConfigTest.class, PollRequestTest.class,
         PollAcceptedTest.class, ObservationAcceptedTest.class, WatchRuleRequestTest.class, ObjectDetailTest.class,
-        ObjectAssessedListenerTest.class, TaskStatusListenerTest.class, TelescopeStatusListenerTest.class})
+        ObjectAssessedHandlerTest.class, TaskStatusHandlerTest.class, TelescopeStatusHandlerTest.class})
 public class CompleteUnitTest {
 
 }

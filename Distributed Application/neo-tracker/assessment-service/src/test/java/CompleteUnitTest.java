@@ -6,11 +6,11 @@ import assessment.AssessmentRepositoryTest;
 import assessment.AssessmentServiceTest;
 import assessment.AssessmentTest;
 import assessment.RabbitConfigTest;
-import assessment.messaging.ObjectDetectedListenerTest;
+import assessment.messaging.ObjectDetectedHandlerTest;
 
 @Suite
 @SelectClasses({AssessmentApplicationTest.class, AssessmentServiceTest.class, AssessmentTest.class, AssessmentRepositoryTest.class,
-        RabbitConfigTest.class, ObjectDetectedListenerTest.class})
+        RabbitConfigTest.class, ObjectDetectedHandlerTest.class})
 public class CompleteUnitTest {
 
 }

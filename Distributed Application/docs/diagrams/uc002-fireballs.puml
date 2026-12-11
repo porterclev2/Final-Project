@@ -8,10 +8,10 @@ actor Analyst
 participant WatchController as WC
 participant WatchService as WS
 queue "RabbitMQ\nneo.events" as MQ
-participant PollRequestedListener as PH
+participant PollRequestedHandler as PH
 participant IngestService as IS
 boundary "JPL Fireball API" as API
-participant ObjectDetectedListener as DH
+participant ObjectDetectedHandler as DH
 participant AssessmentService as AS
 database "assessment DB" as ADB
 
@@ -22,7 +22,7 @@ WS --> WC : pollId
 WC --> Analyst : 202 Accepted {pollId}
 note over IS : pollUpcomingWeek() runs the same poll\nevery hour for today + 7 days
 MQ -> PH : PollRequested
-PH -> PH : skip if eventId was processed
+PH -> PH : onEvent(event): skip duplicate,\nthen handle(event)
 PH -> IS : poll(pollId, from, to)
 IS -> IS : pollFireballs(from, to)
 alt offline
@@ -37,7 +37,7 @@ IS -> IS : skip objectIds already seen
 loop each new object
   IS -> MQ : publish object.detected\nObjectDetected
   MQ -> DH : ObjectDetected
-  DH -> DH : skip if eventId was processed
+  DH -> DH : onEvent(event): skip duplicate,\nthen handle(event)
   DH -> AS : assess(event)
   AS -> AS : if/else on kind, impact energy, miss distance,\ndiameter and hazardous flag
   AS -> ADB : save(Assessment)

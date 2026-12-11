@@ -9,7 +9,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
 
 import common.messaging.EventPublisher;
-import tasking.messaging.ObjectAssessedListener;
+import tasking.messaging.ObjectAssessedHandler;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE, properties = {"spring.datasource.url=jdbc:h2:mem:context",
         "spring.rabbitmq.listener.simple.auto-startup=false"})
@@ -21,7 +21,7 @@ public class TaskingApplicationTest {
     @Test
     public void testContextLoads() {
         assertNotNull(context.getBean(TaskingService.class));
-        assertNotNull(context.getBean(ObjectAssessedListener.class));
+        assertNotNull(context.getBean(ObjectAssessedHandler.class));
         assertNotNull(context.getBean(EventPublisher.class));
         assertNotNull(context.getBean(TaskRepository.class));
     }

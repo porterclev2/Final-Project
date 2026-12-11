@@ -6,15 +6,15 @@ import tasking.TaskRecordTest;
 import tasking.TaskRepositoryTest;
 import tasking.TaskingApplicationTest;
 import tasking.TaskingServiceTest;
-import tasking.messaging.ObjectAssessedListenerTest;
-import tasking.messaging.ObservationCompletedListenerTest;
-import tasking.messaging.ObservationRequestedListenerTest;
-import tasking.messaging.ObservationStartedListenerTest;
+import tasking.messaging.ObjectAssessedHandlerTest;
+import tasking.messaging.ObservationCompletedHandlerTest;
+import tasking.messaging.ObservationRequestedHandlerTest;
+import tasking.messaging.ObservationStartedHandlerTest;
 
 @Suite
 @SelectClasses({TaskingApplicationTest.class, TaskingServiceTest.class, TaskRecordTest.class, TaskRepositoryTest.class,
-        RabbitConfigTest.class, ObjectAssessedListenerTest.class, ObservationRequestedListenerTest.class,
-        ObservationStartedListenerTest.class, ObservationCompletedListenerTest.class})
+        RabbitConfigTest.class, ObjectAssessedHandlerTest.class, ObservationRequestedHandlerTest.class,
+        ObservationStartedHandlerTest.class, ObservationCompletedHandlerTest.class})
 public class CompleteUnitTest {
 
 }

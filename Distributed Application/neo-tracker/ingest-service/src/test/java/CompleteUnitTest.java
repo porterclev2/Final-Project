@@ -4,10 +4,10 @@ import org.junit.platform.suite.api.Suite;
 import ingest.IngestApplicationTest;
 import ingest.IngestServiceTest;
 import ingest.RabbitConfigTest;
-import ingest.messaging.PollRequestedListenerTest;
+import ingest.messaging.PollRequestedHandlerTest;
 
 @Suite
-@SelectClasses({IngestApplicationTest.class, IngestServiceTest.class, RabbitConfigTest.class, PollRequestedListenerTest.class})
+@SelectClasses({IngestApplicationTest.class, IngestServiceTest.class, RabbitConfigTest.class, PollRequestedHandlerTest.class})
 public class CompleteUnitTest {
 
 }

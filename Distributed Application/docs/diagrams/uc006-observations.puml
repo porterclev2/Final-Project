@@ -8,8 +8,8 @@ actor Analyst
 participant WatchController as WC
 participant WatchService as WS
 queue "RabbitMQ\nneo.events" as MQ
-participant ObjectAssessedListener as AH
-participant ObservationRequestedListener as RH
+participant ObjectAssessedHandler as AH
+participant ObservationRequestedHandler as RH
 participant TaskingService as TS
 database "tasking DB" as DB
 queue "telescope.tasks" as Q
@@ -17,7 +17,7 @@ participant "TelescopeWorker\n(scope-1)" as TW
 
 == Automatic follow-up after an assessment ==
 MQ -> AH : ObjectAssessed
-AH -> AH : skip if eventId was processed
+AH -> AH : onEvent(event): skip duplicate,\nthen handle(event)
 AH -> TS : onAssessed(event)
 TS -> DB : existsByObjectId(objectId)
 note right : Already planned: stop
@@ -35,7 +35,7 @@ WS -> WS : find ObjectView (404 if unknown)
 WS -> MQ : publish observation.requested
 WC --> Analyst : 202 Accepted {objectId, "REQUESTED"}
 MQ -> RH : ObservationRequested
-RH -> RH : skip if eventId was processed
+RH -> RH : onEvent(event): skip duplicate,\nthen handle(event)
 RH -> TS : onRequested(event)
 TS -> TS : 1 task (priority 5, 3 x 30 s)
 loop each planned observation

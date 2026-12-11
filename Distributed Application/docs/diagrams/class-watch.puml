@@ -147,25 +147,26 @@ package watch {
 }
 
 package watch.messaging {
-  class ObjectAssessedListener {
+  class ObjectAssessedHandler {
     -WatchService service
-    -Set<UUID> processed
-    +onObjectAssessed(ObjectAssessed event)
+    +receive(ObjectAssessed event)
+    #handle(ObjectAssessed event)
   }
-  class TaskStatusListener {
+  class TaskStatusHandler {
     -WatchService service
-    -Set<UUID> processed
-    +onTaskStatus(TaskStatusChanged event)
+    +receive(TaskStatusChanged event)
+    #handle(TaskStatusChanged event)
   }
-  class TelescopeStatusListener {
+  class TelescopeStatusHandler {
     -WatchService service
-    -Set<UUID> processed
-    +onTelescopeStatus(TelescopeStatusChanged event)
+    +receive(TelescopeStatusChanged event)
+    #handle(TelescopeStatusChanged event)
   }
 }
 
 package common.messaging {
   class EventPublisher
+  abstract class "EventHandler<T extends Event>" as EventHandler
 }
 
 WatchController --> WatchService
@@ -187,7 +188,10 @@ WatchRuleRepository ..> WatchRule
 AlertRepository ..> Alert
 TaskViewRepository ..> TaskView
 TelescopeViewRepository ..> TelescopeView
-ObjectAssessedListener --> WatchService
-TaskStatusListener --> WatchService
-TelescopeStatusListener --> WatchService
+ObjectAssessedHandler --> WatchService
+EventHandler <|-- ObjectAssessedHandler
+TaskStatusHandler --> WatchService
+EventHandler <|-- TaskStatusHandler
+TelescopeStatusHandler --> WatchService
+EventHandler <|-- TelescopeStatusHandler
 @enduml

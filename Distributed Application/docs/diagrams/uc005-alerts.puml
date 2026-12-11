@@ -6,7 +6,7 @@ autonumber
 
 actor Analyst
 queue "RabbitMQ\nneo.events" as MQ
-participant ObjectAssessedListener as OH
+participant ObjectAssessedHandler as OH
 participant WatchController as WC
 participant WatchService as WS
 participant ObjectViewRepository as OVR
@@ -16,7 +16,7 @@ participant AlertRepository as AR
 
 == An assessment arrives ==
 MQ -> OH : ObjectAssessed
-OH -> OH : skip if eventId was processed
+OH -> OH : onEvent(event): skip duplicate,\nthen handle(event)
 OH -> WS : recordAssessment(event)
 WS -> OVR : save(ObjectView)
 WS -> WRR : findAll()

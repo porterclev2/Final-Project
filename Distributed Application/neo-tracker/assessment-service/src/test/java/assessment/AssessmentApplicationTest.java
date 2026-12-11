@@ -8,7 +8,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
 
-import assessment.messaging.ObjectDetectedListener;
+import assessment.messaging.ObjectDetectedHandler;
 import common.messaging.EventPublisher;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE, properties = {"spring.datasource.url=jdbc:h2:mem:context",
@@ -21,7 +21,7 @@ public class AssessmentApplicationTest {
     @Test
     public void testContextLoads() {
         assertNotNull(context.getBean(AssessmentService.class));
-        assertNotNull(context.getBean(ObjectDetectedListener.class));
+        assertNotNull(context.getBean(ObjectDetectedHandler.class));
         assertNotNull(context.getBean(EventPublisher.class));
         assertNotNull(context.getBean(AssessmentRepository.class));
     }

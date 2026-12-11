@@ -9,7 +9,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
 
 import common.messaging.EventPublisher;
-import watch.messaging.TaskStatusListener;
+import watch.messaging.TaskStatusHandler;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE, properties = {"spring.datasource.url=jdbc:h2:mem:context",
         "spring.rabbitmq.listener.simple.auto-startup=false"})
@@ -23,7 +23,7 @@ public class WatchApplicationTest {
         assertNotNull(context.getBean(WatchService.class));
         assertNotNull(context.getBean(WatchController.class));
         assertNotNull(context.getBean(ApiExceptionHandler.class));
-        assertNotNull(context.getBean(TaskStatusListener.class));
+        assertNotNull(context.getBean(TaskStatusHandler.class));
         assertNotNull(context.getBean(EventPublisher.class));
     }
 

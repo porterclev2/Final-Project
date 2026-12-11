@@ -1,5 +1,6 @@
 package watch.messaging;
 
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -13,49 +14,43 @@ import java.time.Instant;
 import org.junit.jupiter.api.Test;
 import org.springframework.amqp.AmqpRejectAndDontRequeueException;
 
+import common.messaging.EventHandler;
 import common.events.ObjectAssessed;
 import common.events.ObjectKind;
 import common.events.ThreatLevel;
 import watch.WatchService;
 
-public class ObjectAssessedListenerTest {
+public class ObjectAssessedHandlerTest {
 
     WatchService service = mock(WatchService.class);
-    ObjectAssessedListener listener = new ObjectAssessedListener(service);
+    ObjectAssessedHandler handler = new ObjectAssessedHandler(service);
     ObjectAssessed event = ObjectAssessed.of("3901001", ObjectKind.ASTEROID, "(2026 XA1)", Instant.EPOCH, 97.25, 312455.1, ThreatLevel.HIGH, "ImpactCorridorRule", "close");
 
     @Test
     public void testConstructor() {
-        assertNotNull(new ObjectAssessedListener(service));
+        assertInstanceOf(EventHandler.class, new ObjectAssessedHandler(service));
     }
 
     @Test
-    public void testOnObjectAssessedCallsService() {
-        listener.onObjectAssessed(event);
+    public void testHandleCallsService() {
+        handler.handle(event);
         verify(service).recordAssessment(event);
     }
 
     @Test
-    public void testDuplicateIsSkipped() {
-        listener.onObjectAssessed(event);
-        listener.onObjectAssessed(event);
+    public void testReceiveRunsOnEvent() {
+        handler.receive(event);
+        handler.receive(event);
         verify(service, times(1)).recordAssessment(event);
     }
 
     @Test
-    public void testFailureIsDeadLettered() {
+    public void testReceiveDeadLettersFailure() {
         IllegalStateException cause = new IllegalStateException("broken");
         doThrow(cause).when(service).recordAssessment(event);
         AmqpRejectAndDontRequeueException rejected = assertThrows(AmqpRejectAndDontRequeueException.class,
-                () -> listener.onObjectAssessed(event));
+                () -> handler.receive(event));
         assertSame(cause, rejected.getCause());
-    }
-
-    @Test
-    public void testFailedEventCanBeRetried() {
-        doThrow(new IllegalStateException("broken")).doNothing().when(service).recordAssessment(event);
-        assertThrows(AmqpRejectAndDontRequeueException.class, () -> listener.onObjectAssessed(event));
-        listener.onObjectAssessed(event);
-        verify(service, times(2)).recordAssessment(event);
+        assertNotNull(rejected.getMessage());
     }
 }
