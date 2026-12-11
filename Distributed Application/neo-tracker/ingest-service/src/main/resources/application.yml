@@ -5,4 +5,6 @@ ingest:
   fireball-url: https://ssd-api.jpl.nasa.gov/fireball.api
   api-key: ${NASA_API_KEY:DEMO_KEY}
   offline: ${INGEST_OFFLINE:false}
+  cache-ttl: ${INGEST_CACHE_TTL:PT10M}
+  hourly-limit: ${INGEST_HOURLY_LIMIT:25}
   poll-interval: ${INGEST_POLL_INTERVAL:PT1H}

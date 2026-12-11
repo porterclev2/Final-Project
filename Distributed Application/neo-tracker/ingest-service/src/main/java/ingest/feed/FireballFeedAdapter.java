@@ -1,8 +1,6 @@
 package ingest.feed;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
+import java.net.URI;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -10,23 +8,20 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 
-import org.springframework.web.client.RestTemplate;
-
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import common.events.ObjectKind;
+import ingest.client.FeedClient;
 
 public class FireballFeedAdapter implements DetectionFeed {
 
-    private final RestTemplate rest;
+    private final FeedClient client;
     private final String baseUrl;
-    private final boolean offline;
 
-    public FireballFeedAdapter(RestTemplate rest, String baseUrl, boolean offline) {
-        this.rest = rest;
+    public FireballFeedAdapter(FeedClient client, String baseUrl) {
+        this.client = client;
         this.baseUrl = baseUrl;
-        this.offline = offline;
     }
 
     @Override
@@ -38,7 +33,7 @@ public class FireballFeedAdapter implements DetectionFeed {
     public List<DetectedObject> detect(LocalDate from, LocalDate to) {
         FireballResponse response;
         try {
-            response = new ObjectMapper().readValue(fetch(baseUrl + "?date-min=" + from + "&date-max=" + to), FireballResponse.class);
+            response = new ObjectMapper().readValue(client.get(URI.create(baseUrl + "?date-min=" + from + "&date-max=" + to)), FireballResponse.class);
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("The Fireball API returned invalid JSON", e);
         }
@@ -50,20 +45,6 @@ public class FireballFeedAdapter implements DetectionFeed {
             objects.add(toDetectedObject(response.fields(), row));
         }
         return objects;
-    }
-
-    private String fetch(String url) {
-        if (offline) {
-            try (InputStream in = getClass().getClassLoader().getResourceAsStream("offline/fireballs.json")) {
-                if (in == null) {
-                    throw new IllegalStateException("Missing offline resource offline/fireballs.json");
-                }
-                return new String(in.readAllBytes(), StandardCharsets.UTF_8);
-            } catch (IOException e) {
-                throw new IllegalStateException("Could not read offline resource offline/fireballs.json", e);
-            }
-        }
-        return rest.getForObject(url, String.class);
     }
 
     private DetectedObject toDetectedObject(List<String> fields, List<String> row) {

@@ -2,7 +2,10 @@ package ingest;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+
+import java.time.Duration;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -11,6 +14,8 @@ import org.springframework.context.ApplicationContext;
 
 import common.messaging.EventPublisher;
 import common.messaging.MessagingConfig;
+import ingest.client.CachingFeedClient;
+import ingest.client.FeedClient;
 import ingest.feed.DetectionFeed;
 import ingest.feed.FeedProperties;
 import ingest.messaging.PollRequestedHandler;
@@ -32,6 +37,9 @@ public class IngestApplicationTest {
         assertEquals("https://api.nasa.gov/neo/rest/v1/feed", properties.neoWsUrl());
         assertEquals("https://ssd-api.jpl.nasa.gov/fireball.api", properties.fireballUrl());
         assertNotNull(properties.apiKey());
+        assertEquals(Duration.ofMinutes(10), properties.cacheTtl());
+        assertEquals(25, properties.hourlyLimit());
+        assertInstanceOf(CachingFeedClient.class, context.getBean(FeedClient.class));
     }
 
     @Test

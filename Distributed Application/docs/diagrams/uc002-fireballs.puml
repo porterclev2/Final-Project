@@ -11,6 +11,8 @@ queue "RabbitMQ\nneo.events" as MQ
 participant PollRequestedHandler as PH
 participant IngestService as IS
 participant FireballFeedAdapter as FA
+participant CachingFeedClient as CC
+participant HttpFeedClient as HC
 boundary "JPL Fireball API" as API
 participant ObjectDetectedHandler as DH
 participant AssessmentService as AS
@@ -26,14 +28,22 @@ MQ -> PH : PollRequested
 PH -> PH : onEvent(event): skip duplicate,\nthen handle(event)
 PH -> IS : poll(pollId, from, to)
 IS -> FA : detect(from, to)
-alt offline
-  FA -> FA : fetch(url) reads "offline/fireballs.json"
-else online
-  FA -> API : GET /fireball.api?date-min&date-max
-  API --> FA : JSON
+FA -> CC : get(uri)
+alt cached and younger than ttl
+  CC --> FA : cached body
+else hourly limit reached
+  CC --> FA : RateLimitExceededException
+else
+  CC -> HC : get(uri)
+  HC -> API : GET /fireball.api?date-min&date-max
+  API --> HC : JSON
+  HC --> CC : body
+  CC -> CC : cache body
+  CC --> FA : body
 end
 FA -> FA : parse into FireballResponse,\ntoDetectedObject(...)
 FA --> IS : List<DetectedObject>
+note over CC, HC : In offline mode FeedConfig wraps\nOfflineFeedClient instead of HttpFeedClient
 note over IS : A failed feed is logged and skipped;\nthe other feed still runs
 IS -> IS : skip objectIds already seen
 loop each new object

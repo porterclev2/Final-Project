@@ -40,22 +40,18 @@ package ingest.feed {
     +detect(LocalDate from, LocalDate to) : List<DetectedObject>
   }
   class NeoWsFeedAdapter {
-    -RestTemplate rest
+    -FeedClient client
     -String baseUrl
     -String apiKey
-    -boolean offline
     +name() : String
     +detect(LocalDate from, LocalDate to) : List<DetectedObject>
-    -fetch(String url) : String
     -toDetectedObject(NeoWsObject neo) : DetectedObject
   }
   class FireballFeedAdapter {
-    -RestTemplate rest
+    -FeedClient client
     -String baseUrl
-    -boolean offline
     +name() : String
     +detect(LocalDate from, LocalDate to) : List<DetectedObject>
-    -fetch(String url) : String
     -toDetectedObject(List<String> fields, List<String> row) : DetectedObject
   }
   class NeoWsFeedResponse <<record>> {
@@ -107,12 +103,45 @@ package ingest.feed {
     String fireballUrl
     String apiKey
     boolean offline
+    Duration cacheTtl
+    int hourlyLimit
   }
   class FeedConfig <<config>> {
-    +restTemplate(RestTemplateBuilder builder) : RestTemplate
-    +neoWsFeed(RestTemplate rest, FeedProperties properties) : DetectionFeed
-    +fireballFeed(RestTemplate rest, FeedProperties properties) : DetectionFeed
+    +feedClient(FeedProperties properties) : FeedClient
+    +neoWsFeed(FeedClient client, FeedProperties properties) : DetectionFeed
+    +fireballFeed(FeedClient client, FeedProperties properties) : DetectionFeed
   }
+}
+
+package ingest.client {
+  interface FeedClient {
+    +get(URI uri) : String
+  }
+  class HttpFeedClient {
+    -HttpClient http
+    -Duration timeout
+    +get(URI uri) : String
+  }
+  class OfflineFeedClient {
+    -Map<String, String> resources
+    +get(URI uri) : String
+  }
+  class CachingFeedClient {
+    -FeedClient delegate
+    -Duration ttl
+    -int hourlyLimit
+    -Clock clock
+    -Map<URI, CachedResponse> cache
+    -Deque<Instant> calls
+    +get(URI uri) : String
+    -dropCallsOlderThanOneHour()
+  }
+  class CachedResponse <<record>> {
+    String body
+    Instant fetchedAt
+  }
+  class FeedUnavailableException
+  class RateLimitExceededException
 }
 
 package common.messaging {
@@ -138,4 +167,21 @@ DetectionFeed ..> DetectedObject
 FeedConfig ..> NeoWsFeedAdapter
 FeedConfig ..> FireballFeedAdapter
 FeedConfig ..> FeedProperties
+NeoWsFeedAdapter --> FeedClient
+FireballFeedAdapter --> FeedClient
+FeedClient <|.. HttpFeedClient
+FeedClient <|.. OfflineFeedClient
+FeedClient <|.. CachingFeedClient
+CachingFeedClient --> FeedClient : delegate
+CachingFeedClient *-- CachedResponse
+FeedUnavailableException <|-- RateLimitExceededException
+CachingFeedClient ..> RateLimitExceededException
+HttpFeedClient ..> FeedUnavailableException
+FeedConfig ..> CachingFeedClient
+
+note bottom of CachingFeedClient
+Returns a cached body younger than ttl.
+Otherwise calls the delegate, unless
+hourlyLimit calls were made in the last hour.
+end note
 @enduml

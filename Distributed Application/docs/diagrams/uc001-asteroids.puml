@@ -11,6 +11,8 @@ queue "RabbitMQ\nneo.events" as MQ
 participant PollRequestedHandler as PH
 participant IngestService as IS
 participant NeoWsFeedAdapter as FA
+participant CachingFeedClient as CC
+participant HttpFeedClient as HC
 boundary "NASA NeoWs" as API
 participant ObjectDetectedHandler as DH
 participant AssessmentService as AS
@@ -26,14 +28,22 @@ MQ -> PH : PollRequested
 PH -> PH : onEvent(event): skip duplicate,\nthen handle(event)
 PH -> IS : poll(pollId, from, to)
 IS -> FA : detect(from, to)
-alt offline
-  FA -> FA : fetch(url) reads "offline/neows-feed.json"
-else online
-  FA -> API : GET /neo/rest/v1/feed?start_date&end_date&api_key
-  API --> FA : JSON
+FA -> CC : get(uri)
+alt cached and younger than ttl
+  CC --> FA : cached body
+else hourly limit reached
+  CC --> FA : RateLimitExceededException
+else
+  CC -> HC : get(uri)
+  HC -> API : GET /neo/rest/v1/feed?start_date&end_date&api_key
+  API --> HC : JSON
+  HC --> CC : body
+  CC -> CC : cache body
+  CC --> FA : body
 end
 FA -> FA : parse into NeoWsFeedResponse,\ntoDetectedObject(...)
 FA --> IS : List<DetectedObject>
+note over CC, HC : In offline mode FeedConfig wraps\nOfflineFeedClient instead of HttpFeedClient
 note over IS : A failed feed is logged and skipped;\nthe other feed still runs
 IS -> IS : skip objectIds already seen
 loop each new object

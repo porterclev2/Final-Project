@@ -1,27 +1,39 @@
 package ingest.feed;
 
+import java.net.http.HttpClient;
+import java.time.Clock;
+import java.time.Duration;
+import java.util.Map;
+
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
-import org.springframework.boot.web.client.RestTemplateBuilder;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.web.client.RestTemplate;
+
+import ingest.client.CachingFeedClient;
+import ingest.client.FeedClient;
+import ingest.client.HttpFeedClient;
+import ingest.client.OfflineFeedClient;
 
 @Configuration
 @EnableConfigurationProperties(FeedProperties.class)
 public class FeedConfig {
 
     @Bean
-    public RestTemplate restTemplate(RestTemplateBuilder builder) {
-        return builder.build();
+    public FeedClient feedClient(FeedProperties properties) {
+        FeedClient subject = properties.offline()
+                ? new OfflineFeedClient(Map.of(properties.neoWsUrl(), "offline/neows-feed.json",
+                        properties.fireballUrl(), "offline/fireballs.json"))
+                : new HttpFeedClient(HttpClient.newHttpClient(), Duration.ofSeconds(10));
+        return new CachingFeedClient(subject, properties.cacheTtl(), properties.hourlyLimit(), Clock.systemUTC());
     }
 
     @Bean
-    public DetectionFeed neoWsFeed(RestTemplate rest, FeedProperties properties) {
-        return new NeoWsFeedAdapter(rest, properties.neoWsUrl(), properties.apiKey(), properties.offline());
+    public DetectionFeed neoWsFeed(FeedClient client, FeedProperties properties) {
+        return new NeoWsFeedAdapter(client, properties.neoWsUrl(), properties.apiKey());
     }
 
     @Bean
-    public DetectionFeed fireballFeed(RestTemplate rest, FeedProperties properties) {
-        return new FireballFeedAdapter(rest, properties.fireballUrl(), properties.offline());
+    public DetectionFeed fireballFeed(FeedClient client, FeedProperties properties) {
+        return new FireballFeedAdapter(client, properties.fireballUrl());
     }
 }
