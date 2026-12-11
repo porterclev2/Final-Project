@@ -8,12 +8,15 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.time.Instant;
 
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
+import assessment.rules.ThreatRule;
+import assessment.rules.Verdict;
 import common.events.ObjectAssessed;
 import common.events.ObjectDetected;
 import common.events.ObjectKind;
@@ -43,76 +46,28 @@ public class AssessmentServiceTest {
     }
 
     @Test
-    public void testFireballAtLeastOneKilotonIsElevated() {
+    public void testConstructorWithRules() {
+        assertNotNull(new AssessmentService(mock(ThreatRule.class), repository, publisher));
+    }
+
+    @Test
+    public void testAssessUsesTheVerdictOfTheRules() {
+        ThreatRule rules = mock(ThreatRule.class);
+        ObjectDetected event = fireball(2.1);
+        when(rules.evaluate(event)).thenReturn(new Verdict(ThreatLevel.HIGH, "TestRule", "Because"));
+        Assessment result = new AssessmentService(rules, repository, publisher).assess(event);
+        assertEquals(ThreatLevel.HIGH, result.getLevel());
+        assertEquals("TestRule", result.getRule());
+        assertEquals("Because", result.getReason());
+        assertEquals(2.1, result.getImpactEnergyKt());
+    }
+
+    @Test
+    public void testDefaultConstructorUsesTheStandardChain() {
         Assessment result = service.assess(fireball(2.1));
         assertEquals(ThreatLevel.ELEVATED, result.getLevel());
         assertEquals("FireballEnergyRule", result.getRule());
         assertEquals("Impact energy of 2.1 kt is at least 1 kt", result.getReason());
-    }
-
-    @Test
-    public void testFireballBelowOneKilotonIsLow() {
-        Assessment result = service.assess(fireball(0.3));
-        assertEquals(ThreatLevel.LOW, result.getLevel());
-        assertEquals("Impact energy of 0.3 kt is below 1 kt", result.getReason());
-    }
-
-    @Test
-    public void testFireballWithoutEnergyIsLow() {
-        Assessment result = service.assess(fireball(null));
-        assertEquals(ThreatLevel.LOW, result.getLevel());
-        assertEquals("No impact energy was reported", result.getReason());
-    }
-
-    @Test
-    public void testLargeAsteroidInsideOneLunarDistanceIsHigh() {
-        Assessment result = service.assess(asteroid(97.25, 312455.1, true));
-        assertEquals(ThreatLevel.HIGH, result.getLevel());
-        assertEquals("ImpactCorridorRule", result.getRule());
-        assertEquals("Passes 312455 km away, inside 1 lunar distance, and is 97 m wide", result.getReason());
-    }
-
-    @Test
-    public void testSmallAsteroidInsideOneLunarDistanceIsNotHigh() {
-        Assessment result = service.assess(asteroid(20.0, 312455.1, false));
-        assertEquals(ThreatLevel.ELEVATED, result.getLevel());
-        assertEquals("CloseApproachRule", result.getRule());
-    }
-
-    @Test
-    public void testHazardousAsteroidIsElevated() {
-        Assessment result = service.assess(asteroid(291.0, 5600000.0, true));
-        assertEquals(ThreatLevel.ELEVATED, result.getLevel());
-        assertEquals("HazardousAsteroidRule", result.getRule());
-        assertEquals("NASA flags it as a potentially hazardous asteroid", result.getReason());
-    }
-
-    @Test
-    public void testAsteroidInsideFiveLunarDistancesIsElevated() {
-        Assessment result = service.assess(asteroid(19.9, 1250000.0, false));
-        assertEquals(ThreatLevel.ELEVATED, result.getLevel());
-        assertEquals("Passes 1250000 km away, inside 5 lunar distances", result.getReason());
-    }
-
-    @Test
-    public void testDistantAsteroidIsNone() {
-        Assessment result = service.assess(asteroid(49.15, 41000000.0, false));
-        assertEquals(ThreatLevel.NONE, result.getLevel());
-        assertEquals("DistantObjectRule", result.getRule());
-        assertEquals("Passes 41000000 km away, farther than 0.05 AU", result.getReason());
-    }
-
-    @Test
-    public void testOtherAsteroidIsLow() {
-        Assessment result = service.assess(asteroid(13.15, 3800000.0, false));
-        assertEquals(ThreatLevel.LOW, result.getLevel());
-        assertEquals("DefaultRule", result.getRule());
-        assertEquals("No other rule applies", result.getReason());
-    }
-
-    @Test
-    public void testAsteroidWithoutDistanceIsLow() {
-        assertEquals(ThreatLevel.LOW, service.assess(asteroid(null, null, false)).getLevel());
     }
 
     @Test

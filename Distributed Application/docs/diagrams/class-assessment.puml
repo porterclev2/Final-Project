@@ -13,6 +13,7 @@ package assessment {
     +{static} main(String[] args)
   }
   class AssessmentService {
+    -ThreatRule rules
     -AssessmentRepository repository
     -EventPublisher publisher
     +assess(ObjectDetected event) : Assessment
@@ -51,6 +52,53 @@ package assessment.messaging {
   }
 }
 
+package assessment.rules {
+  abstract class ThreatRule {
+    -ThreatRule next
+    +then(ThreatRule next) : ThreatRule
+    +evaluate(ObjectDetected object) : Verdict
+    #{abstract} applies(ObjectDetected object) : boolean
+    #{abstract} verdict(ObjectDetected object) : Verdict
+  }
+  class Verdict <<record>> {
+    ThreatLevel level
+    String rule
+    String reason
+  }
+  class FireballEnergyRule {
+    -{static} ELEVATED_KT = 1.0
+    #applies(ObjectDetected object) : boolean
+    #verdict(ObjectDetected object) : Verdict
+  }
+  class ImpactCorridorRule {
+    -{static} LUNAR_DISTANCE_KM = 384400
+    -{static} MIN_DIAMETER_M = 50
+    #applies(ObjectDetected object) : boolean
+    #verdict(ObjectDetected object) : Verdict
+  }
+  class HazardousAsteroidRule {
+    #applies(ObjectDetected object) : boolean
+    #verdict(ObjectDetected object) : Verdict
+  }
+  class CloseApproachRule {
+    -{static} MAX_DISTANCE_KM = 1922000
+    #applies(ObjectDetected object) : boolean
+    #verdict(ObjectDetected object) : Verdict
+  }
+  class DistantObjectRule {
+    -{static} MIN_DISTANCE_KM = 7479894
+    #applies(ObjectDetected object) : boolean
+    #verdict(ObjectDetected object) : Verdict
+  }
+  class DefaultRule {
+    #applies(ObjectDetected object) : boolean
+    #verdict(ObjectDetected object) : Verdict
+  }
+  class ThreatRules {
+    +{static} standardChain() : ThreatRule
+  }
+}
+
 package common.messaging {
   class EventPublisher
   abstract class "EventHandler<T extends Event>" as EventHandler
@@ -61,4 +109,20 @@ AssessmentRepository ..> Assessment
 ObjectDetectedHandler --> AssessmentService
 EventHandler <|-- ObjectDetectedHandler
 AssessmentService --> EventPublisher
+AssessmentService --> ThreatRule : rules
+ThreatRule --> ThreatRule : next
+ThreatRule ..> Verdict
+ThreatRule <|-- FireballEnergyRule
+ThreatRule <|-- ImpactCorridorRule
+ThreatRule <|-- HazardousAsteroidRule
+ThreatRule <|-- CloseApproachRule
+ThreatRule <|-- DistantObjectRule
+ThreatRule <|-- DefaultRule
+ThreatRules ..> ThreatRule
+
+note bottom of ThreatRules
+FireballEnergyRule -> ImpactCorridorRule ->
+HazardousAsteroidRule -> CloseApproachRule ->
+DistantObjectRule -> DefaultRule
+end note
 @enduml

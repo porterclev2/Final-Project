@@ -16,6 +16,7 @@ participant HttpFeedClient as HC
 boundary "JPL Fireball API" as API
 participant ObjectDetectedHandler as DH
 participant AssessmentService as AS
+participant "ThreatRule chain" as TR
 database "assessment DB" as ADB
 
 Analyst -> WC : POST /api/polls {from, to}
@@ -51,7 +52,9 @@ loop each new object
   MQ -> DH : ObjectDetected
   DH -> DH : onEvent(event): skip duplicate,\nthen handle(event)
   DH -> AS : assess(event)
-  AS -> AS : if/else on kind, impact energy, miss distance,\ndiameter and hazardous flag
+  AS -> TR : evaluate(event)
+  TR -> TR : FireballEnergyRule applies
+  TR --> AS : Verdict(level, rule, reason)
   AS -> ADB : save(Assessment)
   AS -> MQ : publish object.assessed\nObjectAssessed
   note right : tasking-service (UC-006) and watch-api\n(UC-003, UC-005) each have their own queue
