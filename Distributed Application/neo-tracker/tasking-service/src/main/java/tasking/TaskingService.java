@@ -3,10 +3,10 @@ package tasking;
 import java.time.Instant;
 import java.util.UUID;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import common.events.ObjectAssessed;
-import common.events.ObjectKind;
 import common.events.ObservationCompleted;
 import common.events.ObservationRequested;
 import common.events.ObservationStarted;
@@ -14,36 +14,40 @@ import common.events.TaskStatus;
 import common.events.TaskStatusChanged;
 import common.messaging.EventPublisher;
 import common.messaging.Routing;
+import tasking.planning.PlanSelector;
+import tasking.planning.PlannedObservation;
 
 @Service
 public class TaskingService {
 
+    private final PlanSelector plans;
     private final TaskRepository repository;
     private final EventPublisher publisher;
 
+    @Autowired
     public TaskingService(TaskRepository repository, EventPublisher publisher) {
+        this(new PlanSelector(), repository, publisher);
+    }
+
+    public TaskingService(PlanSelector plans, TaskRepository repository, EventPublisher publisher) {
+        this.plans = plans;
         this.repository = repository;
         this.publisher = publisher;
     }
 
     public synchronized void onAssessed(ObjectAssessed event) {
-        if (repository.existsByObjectId(event.objectId()) || event.kind() == ObjectKind.FIREBALL) {
+        if (repository.existsByObjectId(event.objectId())) {
             return;
         }
-        switch (event.level()) {
-            case HIGH -> {
-                for (int i = 0; i < 3; i++) {
-                    dispatch(event.objectId(), event.name(), 9, 5, 20.0);
-                }
-            }
-            case ELEVATED -> dispatch(event.objectId(), event.name(), 5, 3, 30.0);
-            default -> {
-            }
+        for (PlannedObservation observation : plans.forAssessment(event).plan()) {
+            dispatch(event.objectId(), event.name(), observation);
         }
     }
 
     public synchronized void onRequested(ObservationRequested event) {
-        dispatch(event.objectId(), event.targetName(), 5, 3, 30.0);
+        for (PlannedObservation observation : plans.forRequest().plan()) {
+            dispatch(event.objectId(), event.targetName(), observation);
+        }
     }
 
     public synchronized void onStarted(ObservationStarted event) {
@@ -70,14 +74,14 @@ public class TaskingService {
         });
     }
 
-    private void dispatch(String objectId, String targetName, int priority, int exposures, double exposureSeconds) {
+    private void dispatch(String objectId, String targetName, PlannedObservation observation) {
         TaskRecord task = new TaskRecord();
         task.setTaskId(UUID.randomUUID());
         task.setObjectId(objectId);
         task.setTargetName(targetName);
-        task.setPriority(priority);
-        task.setExposures(exposures);
-        task.setExposureSeconds(exposureSeconds);
+        task.setPriority(observation.priority());
+        task.setExposures(observation.exposures());
+        task.setExposureSeconds(observation.exposureSeconds());
         task.setStatus(TaskStatus.QUEUED);
         Instant now = Instant.now();
         task.setCreatedAt(now);

@@ -13,13 +13,14 @@ package tasking {
     +{static} main(String[] args)
   }
   class TaskingService {
+    -PlanSelector plans
     -TaskRepository repository
     -EventPublisher publisher
     +onAssessed(ObjectAssessed event)
     +onRequested(ObservationRequested event)
     +onStarted(ObservationStarted event)
     +onCompleted(ObservationCompleted event)
-    -dispatch(String objectId, String targetName, int priority, int exposures, double exposureSeconds)
+    -dispatch(String objectId, String targetName, PlannedObservation observation)
     -publishStatus(TaskRecord task)
   }
   class TaskRecord <<entity>> {
@@ -74,6 +75,39 @@ package tasking.messaging {
   }
 }
 
+package tasking.planning {
+  interface ObservationPlan {
+    +plan() : List<PlannedObservation>
+  }
+  class PlannedObservation <<record>> {
+    int priority
+    int exposures
+    double exposureSeconds
+  }
+  class NoObservationPlan {
+    +plan() : List<PlannedObservation>
+  }
+  class SingleObservationPlan {
+    -{static} PRIORITY = 5
+    -{static} EXPOSURES = 3
+    -{static} EXPOSURE_SECONDS = 30.0
+    +plan() : List<PlannedObservation>
+  }
+  class CampaignObservationPlan {
+    -{static} PRIORITY = 9
+    -{static} EXPOSURES = 5
+    -{static} EXPOSURE_SECONDS = 20.0
+    -int telescopes
+    +plan() : List<PlannedObservation>
+  }
+  class PlanSelector {
+    -Map<ThreatLevel, ObservationPlan> plans
+    -ObservationPlan requestPlan
+    +forAssessment(ObjectAssessed event) : ObservationPlan
+    +forRequest() : ObservationPlan
+  }
+}
+
 package common.messaging {
   class EventPublisher
   abstract class "EventHandler<T extends Event>" as EventHandler
@@ -90,4 +124,10 @@ ObservationStartedHandler --> TaskingService
 EventHandler <|-- ObservationStartedHandler
 ObservationCompletedHandler --> TaskingService
 EventHandler <|-- ObservationCompletedHandler
+TaskingService --> PlanSelector
+PlanSelector o--> "*" ObservationPlan
+ObservationPlan <|.. NoObservationPlan
+ObservationPlan <|.. SingleObservationPlan
+ObservationPlan <|.. CampaignObservationPlan
+ObservationPlan ..> PlannedObservation
 @enduml

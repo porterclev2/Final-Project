@@ -32,6 +32,8 @@ import common.events.TaskStatusChanged;
 import common.events.ThreatLevel;
 import common.messaging.EventPublisher;
 import common.messaging.Routing;
+import tasking.planning.PlanSelector;
+import tasking.planning.PlannedObservation;
 
 public class TaskingServiceTest {
 
@@ -67,6 +69,32 @@ public class TaskingServiceTest {
     @Test
     public void testConstructor() {
         assertNotNull(new TaskingService(repository, publisher));
+    }
+
+    @Test
+    public void testConstructorWithSelector() {
+        assertNotNull(new TaskingService(new PlanSelector(), repository, publisher));
+    }
+
+    @Test
+    public void testOnAssessedDispatchesTheSelectedPlan() {
+        PlanSelector plans = mock(PlanSelector.class);
+        ObjectAssessed event = assessed(ObjectKind.ASTEROID, ThreatLevel.LOW);
+        when(plans.forAssessment(event)).thenReturn(() -> List.of(new PlannedObservation(7, 2, 10.0), new PlannedObservation(1, 1, 5.0)));
+        new TaskingService(plans, repository, publisher).onAssessed(event);
+        List<ObservationTask> tasks = sentTasks(2);
+        assertEquals(7, tasks.get(0).priority());
+        assertEquals(2, tasks.get(0).exposures());
+        assertEquals(10.0, tasks.get(0).exposureSeconds());
+        assertEquals(1, tasks.get(1).priority());
+    }
+
+    @Test
+    public void testOnRequestedDispatchesTheRequestPlan() {
+        PlanSelector plans = mock(PlanSelector.class);
+        when(plans.forRequest()).thenReturn(() -> List.of(new PlannedObservation(8, 4, 15.0)));
+        new TaskingService(plans, repository, publisher).onRequested(ObservationRequested.of("3901005", "(2026 XE3)", "analyst"));
+        assertEquals(8, sentTasks(1).get(0).priority());
     }
 
     @Test

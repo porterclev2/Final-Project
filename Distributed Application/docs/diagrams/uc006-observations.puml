@@ -11,6 +11,8 @@ queue "RabbitMQ\nneo.events" as MQ
 participant ObjectAssessedHandler as AH
 participant ObservationRequestedHandler as RH
 participant TaskingService as TS
+participant PlanSelector as PS
+participant ObservationPlan as PL
 database "tasking DB" as DB
 queue "telescope.tasks" as Q
 participant "TelescopeWorker\n(scope-1)" as TW
@@ -21,7 +23,10 @@ AH -> AH : onEvent(event): skip duplicate,\nthen handle(event)
 AH -> TS : onAssessed(event)
 TS -> DB : existsByObjectId(objectId)
 note right : Already planned: stop
-TS -> TS : switch (level): HIGH -> 3 tasks (priority 9, 5 x 20 s),\nELEVATED -> 1 task (priority 5, 3 x 30 s),\nFIREBALL, LOW, NONE -> none
+TS -> PS : forAssessment(event)
+PS --> TS : ObservationPlan for the level\n(NoObservationPlan for fireballs)
+TS -> PL : plan()
+PL --> TS : List<PlannedObservation>
 loop each planned observation
   TS -> DB : save(TaskRecord QUEUED)
   TS -> Q : sendTask(ObservationTask) with priority
@@ -37,7 +42,9 @@ WC --> Analyst : 202 Accepted {objectId, "REQUESTED"}
 MQ -> RH : ObservationRequested
 RH -> RH : onEvent(event): skip duplicate,\nthen handle(event)
 RH -> TS : onRequested(event)
-TS -> TS : 1 task (priority 5, 3 x 30 s)
+TS -> PS : forRequest()
+PS --> TS : SingleObservationPlan
+TS -> PL : plan()
 loop each planned observation
   TS -> DB : save(TaskRecord QUEUED)
   TS -> Q : sendTask(ObservationTask) with priority
