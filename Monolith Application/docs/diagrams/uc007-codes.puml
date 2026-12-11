@@ -4,7 +4,7 @@ title UC-007 Read Diagnostic Trouble Codes
 autonumber
 
 actor Driver
-participant ObdApp as UI
+participant ReadCodesCommand as UI
 participant ObdAnalyticsFacade as F
 participant Elm327Adapter as A
 participant ObdConnection as C

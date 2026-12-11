@@ -11,7 +11,7 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 
-import app.ObdApp;
+import ui.ConsoleApp;
 
 public class AppRunner implements AutoCloseable {
     private static final long TIMEOUT_MS = 10_000;
@@ -27,7 +27,7 @@ public class AppRunner implements AutoCloseable {
         System.setProperty("obd.sessions.dir", sessionsDir.toString());
         System.setIn(new PipedInputStream(input, 64 * 1024));
         System.setOut(new PrintStream(output, true, StandardCharsets.UTF_8));
-        app = new Thread(() -> ObdApp.main(new String[0]));
+        app = new Thread(() -> ConsoleApp.main(new String[0]));
         app.setDaemon(true);
         app.start();
         waitFor("Choose: ");

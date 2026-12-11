@@ -1,4 +1,4 @@
-package app;
+package ui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -16,7 +16,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import acceptance.AppRunner;
 
-public class ObdAppTest {
+public class ConsoleAppTest {
 
     @TempDir
     Path tempDir;

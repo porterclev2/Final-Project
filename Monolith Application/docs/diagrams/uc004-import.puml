@@ -4,7 +4,7 @@ title UC-004 Import OBD-II Log File
 autonumber
 
 actor Driver
-participant ObdApp as UI
+participant ImportCommand as UI
 participant ObdAnalyticsFacade as F
 participant CsvSessionFile as Csv
 participant SessionRepository as Repo

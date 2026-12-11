@@ -1,7 +1,19 @@
 # Architecture
 
 ## Overview
-The application is one `ObdApp` class that runs the menu, keeps all state in static fields and calls `BleObdReader` for everything that touches the adapter. `Session` and `Reading` hold recorded data.
+`ConsoleApp` builds an `ObdAnalyticsFacade` and a `Menu` of `MenuCommand` objects, one per option. Each command calls the facade, which is the single entry point to the subsystems:
+
+| Pattern | Classes | Role |
+|---|---|---|
+| Factory | `ConnectionFactory` | Creates a `BleObdConnection` or `SimulatedObdConnection` behind `ObdConnection` |
+| Adapter | `Elm327Adapter` / `VehicleDataSource` | Turns ELM327 text replies into sensor values and trouble codes |
+| Observer | `LiveMonitor` / `ReadingListener` | Polls the car once per second and notifies the dashboard and `SessionRecorder` |
+| Singleton | `SessionRepository` | Keeps every session and saves it through `CsvSessionFile` |
+| Strategy | `SummaryStatistic` | One class per trip statistic, run by `TripSummary` |
+| Facade | `ObdAnalyticsFacade` | One entry point for connecting, monitoring, recording, storage, summary and codes |
+| Command | `MenuCommand` | One class per menu option, run by `Menu` |
+
+`Session`, `Reading`, `SensorType` and `TroubleCode` hold the data.
 
 ## Layers
 ![Layer diagram](diagrams/layers.svg)

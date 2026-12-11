@@ -60,7 +60,7 @@
                             <createDependencyReducedPom>false</createDependencyReducedPom>
                             <transformers>
                                 <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
-                                    <mainClass>app.ObdApp</mainClass>
+                                    <mainClass>ui.ConsoleApp</mainClass>
                                 </transformer>
                             </transformers>
                         </configuration>

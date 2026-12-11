@@ -4,7 +4,7 @@ title UC-001 Connect to OBD-II Adapter
 autonumber
 
 actor Driver
-participant ObdApp as UI
+participant ConnectCommand as UI
 participant ObdAnalyticsFacade as F
 participant ConnectionFactory as CF
 participant Elm327Adapter as A

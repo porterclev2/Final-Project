@@ -4,10 +4,11 @@ title UC-005 View Sensor History Chart
 autonumber
 
 actor Driver
-participant ObdApp as UI
+participant ChartCommand as UI
 participant ObdAnalyticsFacade as F
 participant SessionRepository as Repo
 participant Session as S
+participant AsciiChart as Chart
 
 Driver -> UI : choose "Chart"
 UI -> F : listSessions()
@@ -22,7 +23,8 @@ UI -> F : readingsFor(session, sensor)
 F -> S : readingsFor(sensor)
 S --> UI : readings
 alt readings exist
-  UI -> UI : draw ASCII chart
+  UI -> Chart : render(readings)
+  Chart --> UI : chart text
   UI --> Driver : print chart
 else no readings
   UI --> Driver : "No data"

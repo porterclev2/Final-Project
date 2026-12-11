@@ -9,7 +9,7 @@ title Layers
 actor Driver
 
 package "Application JAR" {
-  component "app\nObdApp" as APP
+  component "ui\nMenu + Commands" as UI
   component "service\nObdAnalyticsFacade" as Service
   component "monitor\nLiveMonitor" as Monitor
   component "analysis\nTripSummary" as Analysis
@@ -21,8 +21,8 @@ package "Application JAR" {
 node "OBD-II Adapter" as Adapter
 database "sessions/*.csv" as Files
 
-Driver --> APP
-APP --> Service
+Driver --> UI
+UI --> Service
 Service --> Monitor
 Service --> Analysis
 Service --> Storage

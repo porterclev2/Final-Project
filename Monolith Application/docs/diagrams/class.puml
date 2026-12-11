@@ -7,21 +7,53 @@ skinparam legendBackgroundColor #FFFFFF
 hide empty members
 left to right direction
 set separator none
-title Step 8: ObdAnalyticsFacade (Facade)
+title Step 9: MenuCommands (Command)
 
-package app {
-  class ObdApp {
-    -{static} Scanner scanner
-    -{static} ObdAnalyticsFacade facade
+package ui {
+  class ConsoleApp {
     +{static} main(String[] args)
-    -{static} connect()
-    -{static} showDashboard()
-    -{static} startRecording()
-    -{static} stopRecording()
-    -{static} importCsv()
-    -{static} showChart()
-    -{static} showSummary()
-    -{static} readCodes()
+  }
+  class Menu {
+    -Map<String, MenuCommand> commands
+    -Scanner scanner
+    +register(String key, MenuCommand command)
+    +run()
+  }
+  interface MenuCommand {
+    +label() : String
+    +execute()
+  }
+  class ConnectCommand {
+    -ObdAnalyticsFacade facade
+    -Scanner scanner
+  }
+  class DashboardCommand {
+    -ObdAnalyticsFacade facade
+    -Scanner scanner
+  }
+  class StartRecordingCommand {
+    -ObdAnalyticsFacade facade
+  }
+  class StopRecordingCommand {
+    -ObdAnalyticsFacade facade
+  }
+  class ImportCommand {
+    -ObdAnalyticsFacade facade
+    -Scanner scanner
+  }
+  class ChartCommand {
+    -ObdAnalyticsFacade facade
+    -Scanner scanner
+  }
+  class SummaryCommand {
+    -ObdAnalyticsFacade facade
+    -Scanner scanner
+  }
+  class ReadCodesCommand {
+    -ObdAnalyticsFacade facade
+  }
+  class AsciiChart {
+    +render(List<Reading> readings) : String
   }
 }
 
@@ -191,7 +223,6 @@ ObdConnection <|.. BleObdConnection
 ObdConnection <|.. SimulatedObdConnection
 VehicleDataSource <|.. Elm327Adapter
 Elm327Adapter --> ObdConnection
-ObdApp ..> ReadingListener : dashboard
 LiveMonitor --> VehicleDataSource
 LiveMonitor o-- "*" ReadingListener
 ReadingListener <|.. SessionRecorder
@@ -206,7 +237,6 @@ SummaryStatistic <|.. DurationStatistic
 SummaryStatistic <|.. DistanceStatistic
 SummaryStatistic <|.. AverageStatistic
 SummaryStatistic <|.. MaxStatistic
-ObdApp --> ObdAnalyticsFacade
 ObdAnalyticsFacade ..> ConnectionFactory
 ObdAnalyticsFacade --> ObdConnection
 ObdAnalyticsFacade --> VehicleDataSource
@@ -216,4 +246,17 @@ ObdAnalyticsFacade --> SessionRepository
 ObdAnalyticsFacade --> TripSummary
 ObdAnalyticsFacade --> DtcDictionary
 ObdAnalyticsFacade ..> TroubleCode
+ConsoleApp ..> Menu : creates
+Menu o-- "*" MenuCommand
+MenuCommand <|.. ConnectCommand
+MenuCommand <|.. DashboardCommand
+MenuCommand <|.. StartRecordingCommand
+MenuCommand <|.. StopRecordingCommand
+MenuCommand <|.. ImportCommand
+MenuCommand <|.. ChartCommand
+MenuCommand <|.. SummaryCommand
+MenuCommand <|.. ReadCodesCommand
+MenuCommand ..> ObdAnalyticsFacade
+ChartCommand ..> AsciiChart
+ReadingListener <|.. DashboardCommand
 @enduml

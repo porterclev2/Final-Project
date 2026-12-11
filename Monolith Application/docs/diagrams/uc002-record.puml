@@ -4,19 +4,20 @@ title UC-002 Record Live Sensor Data
 autonumber
 
 actor Driver
-participant ObdApp as UI
+participant StartRecordingCommand as Start
+participant StopRecordingCommand as Stop
 participant ObdAnalyticsFacade as F
 participant LiveMonitor as M
 participant Elm327Adapter as A
 participant SessionRecorder as R
 participant SessionRepository as Repo
 
-Driver -> UI : choose "Start Recording"
-UI -> F : startRecording()
+Driver -> Start : choose "Start Recording"
+Start -> F : startRecording()
 F -> R ** : new SessionRecorder(new Session, repository)
 F -> M : addListener(recorder)
-F --> UI : session name
-UI --> Driver : "Recording session <name>"
+F --> Start : session name
+Start --> Driver : "Recording session <name>"
 loop every 1 second
   loop each SensorType
     M -> A : readSensor(type)
@@ -26,13 +27,13 @@ loop every 1 second
   R -> R : session.add(reading)
 end
 alt driver stops
-  Driver -> UI : choose "Stop Recording"
-  UI -> F : stopRecording()
+  Driver -> Stop : choose "Stop Recording"
+  Stop -> F : stopRecording()
   F -> M : removeListener(recorder)
   F -> R : stop()
   R -> Repo : save(session)
-  R --> UI : reading count
-  UI --> Driver : "Saved N readings"
+  R --> Stop : reading count
+  Stop --> Driver : "Saved N readings"
 else connection drops
   M -> R : onDisconnected()
   R -> Repo : save(session)
