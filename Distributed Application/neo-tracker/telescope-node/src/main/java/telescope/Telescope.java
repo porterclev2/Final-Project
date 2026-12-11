@@ -14,7 +14,9 @@ import telescope.hardware.FaultInjector;
 import telescope.hardware.Mount;
 import telescope.hardware.Pacer;
 import telescope.hardware.Target;
-import telescope.hardware.TelescopeFaultException;
+import telescope.state.FaultState;
+import telescope.state.ParkedState;
+import telescope.state.TelescopeState;
 
 public class Telescope {
 
@@ -25,7 +27,7 @@ public class Telescope {
     private final Pacer pacer;
     private final FaultInjector faults;
     private final EventPublisher publisher;
-    private TelescopeMode mode = TelescopeMode.PARKED;
+    private TelescopeState state = new ParkedState();
     private UUID taskId;
 
     public Telescope(String id, Mount mount, Pacer pacer, FaultInjector faults, EventPublisher publisher) {
@@ -37,47 +39,23 @@ public class Telescope {
     }
 
     public void slew(Target target) {
-        if (mode == TelescopeMode.FAULT) {
-            throw new TelescopeFaultException("Telescope " + id + " is in FAULT");
-        }
-        setMode(TelescopeMode.SLEWING);
-        pacer.pause(mount.slewTo(target));
-        setMode(TelescopeMode.TRACKING);
+        state.slew(this, target);
     }
 
     public void expose(double seconds) {
-        if (mode == TelescopeMode.FAULT) {
-            throw new TelescopeFaultException("Telescope " + id + " is in FAULT");
-        }
-        if (mode != TelescopeMode.TRACKING) {
-            throw new IllegalStateException("Not tracking a target");
-        }
-        setMode(TelescopeMode.EXPOSING);
-        try {
-            faults.check("exposure");
-        } catch (TelescopeFaultException e) {
-            fail();
-            throw e;
-        }
-        pacer.pause(seconds);
-        setMode(TelescopeMode.TRACKING);
+        state.expose(this, seconds);
     }
 
     public void park() {
-        if (mode == TelescopeMode.FAULT) {
-            throw new TelescopeFaultException("Telescope " + id + " is in FAULT");
-        }
-        setMode(TelescopeMode.SLEWING);
-        pacer.pause(mount.home());
-        setMode(TelescopeMode.PARKED);
+        state.park(this);
     }
 
     public void fail() {
-        setMode(TelescopeMode.FAULT);
+        changeState(new FaultState());
     }
 
     public void recover() {
-        setMode(TelescopeMode.PARKED);
+        state.recover(this);
     }
 
     public void startTask(UUID taskId) {
@@ -93,11 +71,24 @@ public class Telescope {
     }
 
     public TelescopeMode mode() {
-        return mode;
+        return state.mode();
     }
 
-    private void setMode(TelescopeMode mode) {
-        this.mode = mode;
+    public Mount mount() {
+        return mount;
+    }
+
+    public Pacer pacer() {
+        return pacer;
+    }
+
+    public FaultInjector faults() {
+        return faults;
+    }
+
+    public void changeState(TelescopeState state) {
+        this.state = state;
+        TelescopeMode mode = state.mode();
         try {
             publisher.publish(Routing.TELESCOPE_STATUS,
                     TelescopeStatusChanged.of(id, mode, mode == TelescopeMode.PARKED ? null : taskId));

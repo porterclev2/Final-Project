@@ -17,7 +17,7 @@ participant TaskViewRepository as TVR
 
 == Status events build the read model ==
 TW -> MQ : announce() when the telescope starts:\npublishes telescope.status PARKED
-TW -> MQ : setMode(mode) publishes telescope.status\nTelescopeStatusChanged
+TW -> MQ : changeState(state) publishes telescope.status\nTelescopeStatusChanged
 MQ -> TH : TelescopeStatusChanged
 TH -> TH : onEvent(event): skip duplicate,\nthen handle(event)
 TH -> WS : recordTelescope(event)

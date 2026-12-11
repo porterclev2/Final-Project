@@ -19,6 +19,7 @@ participant "TelescopeWorker\n(scope-1)" as TW
 participant ObservationSequencer as OS
 participant TelescopeCommand as CMD
 participant Telescope as TE
+participant TelescopeState as ST
 
 == Automatic follow-up after an assessment ==
 MQ -> AH : ObjectAssessed
@@ -65,7 +66,8 @@ TW -> OS : run(commands)
 loop each command
   OS -> CMD : execute(telescope)
   CMD -> TE : slew(target) / expose(s) / park()
-  TE -> TE : if (mode == FAULT) throw;\nif (mode != TRACKING) throw on expose;\nsetMode(...) publishes telescope.status
+  TE -> ST : slew(this, target) / expose(this, s) / park(this)
+  ST -> TE : changeState(next state)\npublishes telescope.status
   OS -> OS : log command
 end
 OS --> TW : exposures taken
@@ -75,9 +77,9 @@ note right : tasking-service sets the task COMPLETED\nand publishes task.status
 TW --> Q : ack
 
 alt a fault during an exposure
-  TE -> TE : setMode(FAULT)
+  ST -> TE : changeState(FaultState)
   OS --> TW : TelescopeFaultException
-  TW -> TE : recover() after recoverySeconds
+  TW -> TE : recover() after recoverySeconds:\nFaultState -> ParkedState
   TW --> Q : rethrow: task requeued for any telescope;\na fault on a redelivered task publishes\nobservation.completed with success = false
 else the telescope process stops mid-task
   Q -> Q : unacknowledged task is\nredelivered to scope-2

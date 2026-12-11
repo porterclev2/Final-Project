@@ -30,7 +30,7 @@ package telescope {
     -Pacer pacer
     -FaultInjector faults
     -EventPublisher publisher
-    -TelescopeMode mode
+    -TelescopeState state
     -UUID taskId
     +slew(Target target)
     +expose(double seconds)
@@ -41,7 +41,10 @@ package telescope {
     +finishTask()
     +id() : String
     +mode() : TelescopeMode
-    -setMode(TelescopeMode mode)
+    +mount() : Mount
+    +pacer() : Pacer
+    +faults() : FaultInjector
+    ~changeState(TelescopeState state)
   }
 }
 
@@ -98,6 +101,21 @@ package telescope.command {
   }
 }
 
+package telescope.state {
+  interface TelescopeState {
+    +mode() : TelescopeMode
+    +slew(Telescope telescope, Target target)
+    +expose(Telescope telescope, double seconds)
+    +park(Telescope telescope)
+    +recover(Telescope telescope)
+  }
+  class ParkedState
+  class SlewingState
+  class TrackingState
+  class ExposingState
+  class FaultState
+}
+
 package common.messaging {
   class EventPublisher
 }
@@ -119,4 +137,19 @@ TelescopeCommand <|.. ExposeCommand
 TelescopeCommand <|.. ParkCommand
 TelescopeCommand ..> Telescope
 SlewCommand --> Target
+Telescope --> TelescopeState : state
+TelescopeState <|.. ParkedState
+TelescopeState <|.. SlewingState
+TelescopeState <|.. TrackingState
+TelescopeState <|.. ExposingState
+TelescopeState <|.. FaultState
+
+note bottom of ParkedState
+PARKED: slew -> SLEWING -> TRACKING
+TRACKING: slew -> SLEWING -> TRACKING
+TRACKING: expose -> EXPOSING -> TRACKING
+TRACKING: park -> SLEWING -> PARKED
+any: fail -> FAULT
+FAULT: recover -> PARKED
+end note
 @enduml

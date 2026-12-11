@@ -2,6 +2,7 @@ package telescope;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
@@ -28,6 +29,7 @@ import telescope.hardware.Mount;
 import telescope.hardware.Pacer;
 import telescope.hardware.Target;
 import telescope.hardware.TelescopeFaultException;
+import telescope.state.TrackingState;
 
 public class TelescopeTest {
 
@@ -138,6 +140,38 @@ public class TelescopeTest {
         telescope.finishTask();
         telescope.slew(TARGET);
         assertNull(reported(2).get(0).taskId());
+    }
+
+    @Test
+    public void testAccessors() {
+        assertSame(mount, telescope.mount());
+        assertSame(pacer, telescope.pacer());
+        assertSame(faults, telescope.faults());
+    }
+
+    @Test
+    public void testChangeStatePublishesTheNewMode() {
+        telescope.startTask(TASK);
+        telescope.changeState(new TrackingState());
+        assertEquals(TelescopeMode.TRACKING, telescope.mode());
+        TelescopeStatusChanged status = reported(1).get(0);
+        assertEquals(TelescopeMode.TRACKING, status.mode());
+        assertEquals(TASK, status.taskId());
+    }
+
+    @Test
+    public void testRecoverWhileParkedDoesNothing() {
+        telescope.recover();
+        telescope.park();
+        assertEquals(TelescopeMode.PARKED, telescope.mode());
+        verify(publisher, never()).publish(any(), any());
+    }
+
+    @Test
+    public void testRecoverWhileTrackingParks() {
+        telescope.slew(TARGET);
+        telescope.recover();
+        assertEquals(TelescopeMode.PARKED, telescope.mode());
     }
 
     @Test
