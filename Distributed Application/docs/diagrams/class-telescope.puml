@@ -17,21 +17,84 @@ package telescope {
     +taskQueue() : Queue
   }
   class TelescopeWorker {
-    -String telescopeId
+    -Telescope telescope
+    -ObservationSequencer sequencer
     -EventPublisher publisher
-    -double timeScale
-    -double faultRate
     -double recoverySeconds
-    -Random random
-    -TelescopeMode mode
-    -UUID currentTask
-    -double azimuth
-    -double altitude
     +announce()
     +onTask(ObservationTask task, boolean redelivered)
-    -setMode(TelescopeMode mode, UUID taskId)
-    -slewTo(String targetName)
-    -pause(double seconds)
+  }
+  class Telescope {
+    -String id
+    -Mount mount
+    -Pacer pacer
+    -FaultInjector faults
+    -EventPublisher publisher
+    -TelescopeMode mode
+    -UUID taskId
+    +slew(Target target)
+    +expose(double seconds)
+    +park()
+    +fail()
+    +recover()
+    +startTask(UUID taskId)
+    +finishTask()
+    +id() : String
+    +mode() : TelescopeMode
+    -setMode(TelescopeMode mode)
+  }
+}
+
+package telescope.hardware {
+  class Target <<record>> {
+    String name
+    double azimuth
+    double altitude
+    +{static} forName(String name) : Target
+  }
+  class Mount {
+    -double azimuth
+    -double altitude
+    -double slewRate
+    +slewTo(Target target) : double
+    +home() : double
+    +azimuth() : double
+    +altitude() : double
+  }
+  interface Pacer {
+    +pause(double seconds)
+  }
+  class ScaledPacer {
+    -double timeScale
+    +pause(double seconds)
+  }
+  class FaultInjector {
+    -double faultRate
+    -Random random
+    +check(String operation)
+  }
+  class TelescopeFaultException
+}
+
+package telescope.command {
+  interface TelescopeCommand {
+    +execute(Telescope telescope)
+    +describe() : String
+  }
+  class SlewCommand {
+    -Target target
+  }
+  class ExposeCommand {
+    -double seconds
+    -int number
+  }
+  class ParkCommand
+  class ObservationSequencer {
+    -Telescope telescope
+    -List<String> log
+    +{static} commandsFor(ObservationTask task) : List<TelescopeCommand>
+    +run(List<TelescopeCommand> commands) : int
+    +log() : List<String>
   }
 }
 
@@ -40,4 +103,20 @@ package common.messaging {
 }
 
 TelescopeWorker --> EventPublisher
+TelescopeWorker --> Telescope
+TelescopeWorker --> ObservationSequencer
+Telescope --> Mount
+Telescope --> Pacer
+Telescope --> FaultInjector
+Telescope --> EventPublisher
+Pacer <|.. ScaledPacer
+Mount ..> Target
+FaultInjector ..> TelescopeFaultException
+ObservationSequencer --> Telescope
+ObservationSequencer ..> TelescopeCommand
+TelescopeCommand <|.. SlewCommand
+TelescopeCommand <|.. ExposeCommand
+TelescopeCommand <|.. ParkCommand
+TelescopeCommand ..> Telescope
+SlewCommand --> Target
 @enduml

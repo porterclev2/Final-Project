@@ -16,6 +16,9 @@ participant ObservationPlan as PL
 database "tasking DB" as DB
 queue "telescope.tasks" as Q
 participant "TelescopeWorker\n(scope-1)" as TW
+participant ObservationSequencer as OS
+participant TelescopeCommand as CMD
+participant Telescope as TE
 
 == Automatic follow-up after an assessment ==
 MQ -> AH : ObjectAssessed
@@ -55,21 +58,27 @@ end
 Q -> TW : highest-priority task\n(one at a time per telescope)
 TW -> MQ : publish observation.started
 note right : tasking-service sets the task IN_PROGRESS\nand publishes task.status
-TW -> TW : setMode(SLEWING) publishes telescope.status
-TW -> TW : slewTo(target): pause(angle / slew rate)
-TW -> TW : setMode(TRACKING)
-loop exposures
-  TW -> TW : if (mode == FAULT) throw;\nrandom fault check
-  TW -> TW : setMode(EXPOSING), pause, setMode(TRACKING)
+TW -> TE : startTask(taskId)
+TW -> OS : commandsFor(task)
+OS --> TW : SlewCommand, ExposeCommand x n, ParkCommand
+TW -> OS : run(commands)
+loop each command
+  OS -> CMD : execute(telescope)
+  CMD -> TE : slew(target) / expose(s) / park()
+  TE -> TE : if (mode == FAULT) throw;\nif (mode != TRACKING) throw on expose;\nsetMode(...) publishes telescope.status
+  OS -> OS : log command
 end
-TW -> TW : setMode(PARKED)
+OS --> TW : exposures taken
+TW -> TE : finishTask()
 TW -> MQ : publish observation.completed
 note right : tasking-service sets the task COMPLETED\nand publishes task.status
 TW --> Q : ack
 
 alt a fault during an exposure
-  TW -> TW : setMode(FAULT), pause(recoverySeconds), setMode(PARKED)
-  TW --> Q : throw: task requeued for any telescope;\na fault on a redelivered task publishes\nobservation.completed with success = false
+  TE -> TE : setMode(FAULT)
+  OS --> TW : TelescopeFaultException
+  TW -> TE : recover() after recoverySeconds
+  TW --> Q : rethrow: task requeued for any telescope;\na fault on a redelivered task publishes\nobservation.completed with success = false
 else the telescope process stops mid-task
   Q -> Q : unacknowledged task is\nredelivered to scope-2
 end

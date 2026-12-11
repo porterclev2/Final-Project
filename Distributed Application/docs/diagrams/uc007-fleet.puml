@@ -7,7 +7,7 @@ autonumber
 actor Analyst
 participant WatchController as WC
 participant WatchService as WS
-participant TelescopeWorker as TW
+participant Telescope as TW
 participant TaskingService as TS
 queue "RabbitMQ\nneo.events" as MQ
 participant TelescopeStatusHandler as TH
