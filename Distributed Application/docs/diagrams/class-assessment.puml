@@ -1,0 +1,74 @@
+@startuml class-assessment
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+skinparam nodesep 50
+skinparam ranksep 60
+skinparam legendBackgroundColor #FFFFFF
+hide empty members
+set separator none
+title assessment-service classes
+
+package assessment {
+  class AssessmentApplication {
+    +{static} main(String[] args)
+  }
+  class AssessmentController <<controller>> {
+    -AssessmentService service
+    +assess(DetectedObjectDto dto) : ResponseEntity<Void>
+  }
+  class DetectedObjectDto <<record>> {
+    String objectId
+    String kind
+    String name
+    Instant approachTime
+    Double diameterMeters
+    Double missDistanceKm
+    Double velocityKps
+    boolean hazardous
+    Double impactEnergyKt
+  }
+  class AssessmentDto <<record>> {
+    String objectId
+    String kind
+    String name
+    Instant approachTime
+    Double diameterMeters
+    Double missDistanceKm
+    String level
+    String rule
+    String reason
+  }
+  class AssessmentService {
+    -AssessmentRepository repository
+    -RestTemplate rest
+    -String taskingUrl
+    -String watchUrl
+    +assess(DetectedObjectDto dto) : Assessment
+  }
+  class Assessment <<entity>> {
+    -String objectId
+    -String kind
+    -String name
+    -Instant approachTime
+    -Double diameterMeters
+    -Double missDistanceKm
+    -Double velocityKps
+    -boolean hazardous
+    -Double impactEnergyKt
+    -String level
+    -String rule
+    -String reason
+    -Instant assessedAt
+    +getters and setters
+  }
+  interface AssessmentRepository <<repository>> {
+    JpaRepository<Assessment, String>
+  }
+}
+
+AssessmentController --> AssessmentService
+AssessmentController ..> DetectedObjectDto
+AssessmentService ..> AssessmentDto
+AssessmentService --> AssessmentRepository
+AssessmentRepository ..> Assessment
+@enduml

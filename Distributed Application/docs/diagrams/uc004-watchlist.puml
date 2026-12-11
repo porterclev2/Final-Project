@@ -1,0 +1,38 @@
+@startuml uc004-watchlist
+skinparam legendBackgroundColor #FFFFFF
+skinparam maxMessageSize 220
+title UC-004 Manage Watchlist
+autonumber
+
+actor Analyst
+participant WatchController as WC
+participant WatchService as WS
+participant WatchRuleRepository as WRR
+
+Analyst -> WC : POST /api/watchlist\n{owner, minLevel, kind, maxMissDistanceKm}
+WC -> WS : addRule(request)
+alt valid
+  WS -> WRR : save(WatchRule)
+  WS --> WC : WatchRule
+  WC --> Analyst : 201 Created WatchRule
+else owner blank, or unknown minLevel or kind
+  WS --> WC : IllegalArgumentException
+  WC --> Analyst : 400 Bad Request {error}
+end
+
+Analyst -> WC : GET /api/watchlist
+WC -> WS : rules()
+WS -> WRR : findAll()
+WC --> Analyst : 200 OK [rules]
+
+Analyst -> WC : DELETE /api/watchlist/{id}
+WC -> WS : deleteRule(id)
+WS -> WRR : existsById(id)
+alt exists
+  WS -> WRR : deleteById(id)
+  WC --> Analyst : 204 No Content
+else unknown id
+  WS --> WC : NotFoundException
+  WC --> Analyst : 404 Not Found {error}
+end
+@enduml

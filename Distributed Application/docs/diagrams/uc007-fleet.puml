@@ -1,0 +1,38 @@
+@startuml uc007-fleet
+skinparam legendBackgroundColor #FFFFFF
+skinparam maxMessageSize 220
+title UC-007 Monitor Telescope Fleet
+autonumber
+
+actor Analyst
+participant WatchController as WC
+participant WatchService as WS
+participant TaskingController as TC
+participant TaskingService as TS
+participant TelescopeWorker as TW
+
+== Telescopes report their status ==
+TW -> TC : POST /telescopes/{id}/status {status, taskId}
+TC -> TS : updateTelescope(status)
+TS -> TS : telescopes.put(id, status);\ntask IN_PROGRESS if a task is set
+
+== Analyst checks the fleet ==
+Analyst -> WC : GET /api/telescopes
+WC -> WS : telescopes()
+WS -> TC : GET /telescopes
+TC -> TS : telescopes()
+TC --> WS : List<TelescopeDto>
+WC --> Analyst : 200 OK [telescopes]
+
+Analyst -> WC : GET /api/tasks?status=IN_PROGRESS
+WC -> WS : tasks(status)
+WS -> TC : GET /tasks?status=IN_PROGRESS
+TC -> TS : tasks(status, null)
+TC --> WS : List<TaskDto>
+WC --> Analyst : 200 OK [tasks]
+
+alt tasking-service is down
+  WS --> WC : RestClientException
+  WC --> Analyst : 502 Bad Gateway
+end
+@enduml

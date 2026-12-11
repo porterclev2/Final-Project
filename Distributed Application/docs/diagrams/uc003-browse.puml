@@ -1,0 +1,40 @@
+@startuml uc003-browse
+skinparam legendBackgroundColor #FFFFFF
+skinparam maxMessageSize 220
+title UC-003 Browse Threat Assessments
+autonumber
+
+actor Analyst
+participant AssessmentService as AS
+participant WatchController as WC
+participant WatchService as WS
+participant ObjectViewRepository as OVR
+participant TaskingController as TC
+
+== An assessment arrives ==
+AS -> WC : POST /internal/assessments AssessmentDto
+WC -> WS : recordAssessment(dto)
+WS -> OVR : save(ObjectView)
+
+== Browse ==
+Analyst -> WC : GET /api/objects?level=HIGH&kind=ASTEROID
+WC -> WS : objects(level, kind)
+WS -> OVR : findAll()
+WS -> WS : filter by level and kind,\nsort by approach time
+WS --> WC : List<ObjectView>
+WC --> Analyst : 200 OK [objects]
+
+Analyst -> WC : GET /api/objects/{id}
+WC -> WS : object(id)
+WS -> OVR : findById(id)
+alt found
+  WS -> TC : GET /tasks?objectId={id}
+  TC --> WS : List<TaskDto>
+  note right : If tasking-service is down,\nthe request fails with 502
+  WS --> WC : ObjectDetail
+  WC --> Analyst : 200 OK ObjectDetail (level, rule, reason, tasks)
+else unknown id
+  WS --> WC : NotFoundException
+  WC --> Analyst : 404 Not Found {error}
+end
+@enduml

@@ -1,0 +1,44 @@
+@startuml uc001-asteroids
+skinparam legendBackgroundColor #FFFFFF
+skinparam maxMessageSize 220
+title UC-001 Detect Asteroid Close Approaches
+autonumber
+
+actor Analyst
+participant WatchController as WC
+participant WatchService as WS
+participant IngestController as IC
+participant IngestService as IS
+boundary "NASA NeoWs" as API
+participant AssessmentController as AC
+participant AssessmentService as AS
+database "assessment DB" as ADB
+participant TaskingController as TC
+
+Analyst -> WC : POST /api/polls {from, to}
+WC -> WS : requestPoll(request)
+WS -> IC : POST /polls {from, to}
+IC ->> IS : poll(from, to) on a background thread
+IC --> WS : 202 Accepted {pollId}
+WS --> WC : pollId
+WC --> Analyst : 202 Accepted {pollId}
+note over IS : pollUpcomingWeek() runs the same poll\nevery hour for today + 7 days
+IS -> IS : pollNeoWs(from, to)
+alt offline
+  IS -> IS : readOffline("offline/neows-feed.json")
+else online
+  IS -> API : GET /neo/rest/v1/feed?start_date&end_date&api_key
+  API --> IS : JSON
+end
+IS -> IS : walk Map<String, Object>,\nbuild DetectedObjectDto
+note over IS : A failed feed is logged and skipped;\nthe other feed still runs
+IS -> IS : skip objectIds already seen
+loop each new object
+  IS -> AC : POST /assessments DetectedObjectDto
+  AC -> AS : assess(dto)
+  AS -> AS : if/else on kind, impact energy, miss distance,\ndiameter and hazardous flag
+  AS -> ADB : save(Assessment)
+  AS -> TC : POST /assessments AssessmentDto\n(UC-006)
+  AS -> WC : POST /internal/assessments AssessmentDto\n(UC-003, UC-005)
+end
+@enduml

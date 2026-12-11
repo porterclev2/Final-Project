@@ -1,0 +1,42 @@
+@startuml services
+skinparam componentStyle rectangle
+skinparam nodesep 50
+skinparam ranksep 70
+skinparam legendBackgroundColor #FFFFFF
+title Services
+
+actor Analyst
+
+node "watch-api :8080" as W
+node "ingest-service :8081" as I
+node "assessment-service :8082" as A
+node "tasking-service :8083" as T
+node "telescope-node scope-1" as N1
+node "telescope-node scope-2" as N2
+database "watch DB\n(H2)" as WDB
+database "assessment DB\n(H2)" as ADB
+database "tasking DB\n(H2)" as TDB
+queue "RabbitMQ" as MQ
+cloud "NASA NeoWs" as NEO
+cloud "JPL Fireball API" as FB
+
+Analyst --> W : REST /api/*
+W -- WDB
+A -- ADB
+T -- TDB
+I --> NEO : HTTPS GET
+I --> FB : HTTPS GET
+W --> I : REST POST /polls
+I --> A : REST POST /assessments
+A --> T : REST POST /assessments
+A --> W : REST POST\n/internal/assessments
+W --> T : REST GET /tasks, /telescopes\nPOST /observations
+N1 --> T : REST POST\n/telescopes/{id}/status
+N2 --> T : REST POST\n/telescopes/{id}/status
+T --> MQ : TaskMessage\n(telescope.tasks)
+MQ --> N1 : TaskMessage
+MQ --> N2 : TaskMessage
+N1 --> MQ : ObservationResultDto\n(telescope.results)
+N2 --> MQ : ObservationResultDto
+MQ --> T : ObservationResultDto
+@enduml

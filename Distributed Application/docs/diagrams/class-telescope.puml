@@ -1,0 +1,64 @@
+@startuml class-telescope
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+skinparam nodesep 50
+skinparam ranksep 60
+skinparam legendBackgroundColor #FFFFFF
+hide empty members
+set separator none
+title telescope-node classes
+left to right direction
+
+package telescope {
+  class TelescopeApplication {
+    +{static} main(String[] args)
+  }
+  class RabbitConfig <<config>> {
+    +taskQueue() : Queue
+    +messageConverter() : MessageConverter
+  }
+  class TaskMessage <<record>> {
+    UUID taskId
+    String objectId
+    String targetName
+    int priority
+    int exposures
+    double exposureSeconds
+  }
+  class ObservationResultDto <<record>> {
+    UUID taskId
+    String telescopeId
+    int exposuresTaken
+    boolean success
+    String message
+  }
+  class TelescopeStatusDto <<record>> {
+    String telescopeId
+    String status
+    UUID taskId
+    Instant updatedAt
+  }
+  class TelescopeWorker {
+    -String telescopeId
+    -RabbitTemplate rabbit
+    -RestTemplate rest
+    -String taskingUrl
+    -double timeScale
+    -double faultRate
+    -double recoverySeconds
+    -Random random
+    -String status
+    -UUID currentTask
+    -double azimuth
+    -double altitude
+    +onTask(TaskMessage task, boolean redelivered)
+    -setStatus(String status, UUID taskId)
+    -slewTo(String targetName)
+    -pause(double seconds)
+  }
+}
+
+TelescopeWorker ..> TaskMessage
+TelescopeWorker ..> ObservationResultDto
+TelescopeWorker ..> TelescopeStatusDto
+@enduml

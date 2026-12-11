@@ -1,0 +1,21 @@
+@startuml messaging
+skinparam componentStyle rectangle
+skinparam nodesep 40
+skinparam ranksep 80
+skinparam legendBackgroundColor #FFFFFF
+left to right direction
+title Messaging
+
+component "tasking-service" as T
+component "telescope-node\n(scope-1, scope-2)" as N
+
+node "RabbitMQ" {
+  queue "telescope.tasks\n(x-max-priority 10)" as TQ
+  queue "telescope.results" as RQ
+}
+
+T --> TQ : TaskMessage
+TQ --> N : competing consumers,\nprefetch 1
+N --> RQ : ObservationResultDto
+RQ --> T : @RabbitListener
+@enduml

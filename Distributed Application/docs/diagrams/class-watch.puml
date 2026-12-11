@@ -1,0 +1,161 @@
+@startuml class-watch
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+skinparam nodesep 50
+skinparam ranksep 60
+skinparam legendBackgroundColor #FFFFFF
+hide empty members
+set separator none
+title watch-api classes
+
+package watch {
+  class WatchApplication {
+    +{static} main(String[] args)
+  }
+  class WatchController <<controller>> {
+    -WatchService service
+    +poll(PollRequest request) : ResponseEntity<PollAccepted>
+    +objects(String level, String kind) : List<ObjectView>
+    +object(String id) : ObjectDetail
+    +requestObservation(String id) : ResponseEntity<ObservationAccepted>
+    +rules() : List<WatchRule>
+    +addRule(WatchRuleRequest request) : ResponseEntity<WatchRule>
+    +deleteRule(long id) : ResponseEntity<Void>
+    +alerts() : List<Alert>
+    +tasks(String status) : List<TaskDto>
+    +telescopes() : List<TelescopeDto>
+    +recordAssessment(AssessmentDto dto) : ResponseEntity<Void>
+  }
+  class WatchService {
+    -ObjectViewRepository objects
+    -WatchRuleRepository rules
+    -AlertRepository alerts
+    -RestTemplate rest
+    -String ingestUrl
+    -String taskingUrl
+    +requestPoll(PollRequest request) : UUID
+    +objects(String level, String kind) : List<ObjectView>
+    +object(String id) : ObjectDetail
+    +requestObservation(String objectId)
+    +rules() : List<WatchRule>
+    +addRule(WatchRuleRequest request) : WatchRule
+    +deleteRule(long id)
+    +alerts() : List<Alert>
+    +tasks(String status) : List<TaskDto>
+    +telescopes() : List<TelescopeDto>
+    +recordAssessment(AssessmentDto dto)
+    -matches(WatchRule rule, ObjectView object) : boolean
+  }
+  class ObjectView <<entity>> {
+    -String objectId
+    -String kind
+    -String name
+    -Instant approachTime
+    -Double diameterMeters
+    -Double missDistanceKm
+    -String level
+    -String rule
+    -String reason
+    -Instant updatedAt
+    +getters and setters
+  }
+  class WatchRule <<entity>> {
+    -Long id
+    -String owner
+    -String minLevel
+    -String kind
+    -Double maxMissDistanceKm
+    +getters and setters
+  }
+  class Alert <<entity>> {
+    -Long id
+    -Long ruleId
+    -String owner
+    -String objectId
+    -String objectName
+    -String level
+    -Instant createdAt
+    +getters and setters
+  }
+  interface ObjectViewRepository <<repository>> {
+    JpaRepository<ObjectView, String>
+  }
+  interface WatchRuleRepository <<repository>> {
+    JpaRepository<WatchRule, Long>
+  }
+  interface AlertRepository <<repository>> {
+    JpaRepository<Alert, Long>
+    +existsByRuleIdAndObjectId(Long ruleId, String objectId) : boolean
+  }
+  class PollRequest <<record>> {
+    LocalDate from
+    LocalDate to
+  }
+  class PollAccepted <<record>> {
+    UUID pollId
+  }
+  class ObservationAccepted <<record>> {
+    String objectId
+    String status
+  }
+  class WatchRuleRequest <<record>> {
+    String owner
+    String minLevel
+    String kind
+    Double maxMissDistanceKm
+  }
+  class ObjectDetail <<record>> {
+    ObjectView object
+    List<TaskDto> tasks
+  }
+  class AssessmentDto <<record>> {
+    String objectId
+    String kind
+    String name
+    Instant approachTime
+    Double diameterMeters
+    Double missDistanceKm
+    String level
+    String rule
+    String reason
+  }
+  class TaskDto <<record>> {
+    UUID taskId
+    String objectId
+    String targetName
+    String status
+    String telescopeId
+    Instant updatedAt
+  }
+  class TelescopeDto <<record>> {
+    String telescopeId
+    String status
+    UUID taskId
+    Instant updatedAt
+  }
+  class NotFoundException
+  class ApiExceptionHandler <<advice>> {
+    +notFound(NotFoundException e) : ResponseEntity<Map<String, String>>
+    +badRequest(IllegalArgumentException e) : ResponseEntity<Map<String, String>>
+    +upstreamFailed(RestClientException e) : ResponseEntity<Map<String, String>>
+  }
+}
+
+WatchController --> WatchService
+WatchController ..> PollRequest
+WatchController ..> PollAccepted
+WatchController ..> ObservationAccepted
+WatchController ..> WatchRuleRequest
+WatchController ..> AssessmentDto
+WatchService ..> ObjectDetail
+WatchService ..> TaskDto
+WatchService ..> TelescopeDto
+WatchService --> ObjectViewRepository
+WatchService --> WatchRuleRepository
+WatchService --> AlertRepository
+WatchService ..> NotFoundException
+ApiExceptionHandler ..> NotFoundException
+ObjectViewRepository ..> ObjectView
+WatchRuleRepository ..> WatchRule
+AlertRepository ..> Alert
+@enduml

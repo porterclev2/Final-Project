@@ -1,0 +1,36 @@
+@startuml uc005-alerts
+skinparam legendBackgroundColor #FFFFFF
+skinparam maxMessageSize 220
+title UC-005 Review Watchlist Alerts
+autonumber
+
+actor Analyst
+participant AssessmentService as AS
+participant WatchController as WC
+participant WatchService as WS
+participant ObjectViewRepository as OVR
+participant WatchRuleRepository as WRR
+participant AlertRepository as AR
+
+== An assessment arrives ==
+AS -> WC : POST /internal/assessments AssessmentDto
+WC -> WS : recordAssessment(dto)
+WS -> OVR : save(ObjectView)
+WS -> WRR : findAll()
+loop each WatchRule
+  WS -> WS : matches(rule, object): index of level in\nNONE, LOW, ELEVATED, HIGH >= minLevel,\nkind and miss distance
+  opt matches
+    WS -> AR : existsByRuleIdAndObjectId(ruleId, objectId)
+    opt no alert yet
+      WS -> AR : save(Alert)
+    end
+  end
+end
+
+== Review ==
+Analyst -> WC : GET /api/alerts
+WC -> WS : alerts()
+WS -> AR : findAll()
+WS -> WS : sort newest first
+WC --> Analyst : 200 OK [alerts]
+@enduml
