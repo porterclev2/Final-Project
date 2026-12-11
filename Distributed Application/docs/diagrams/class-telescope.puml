@@ -44,7 +44,7 @@ package telescope {
     +mount() : Mount
     +pacer() : Pacer
     +faults() : FaultInjector
-    ~changeState(TelescopeState state)
+    +changeState(TelescopeState state)
   }
 }
 
