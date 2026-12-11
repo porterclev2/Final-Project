@@ -152,6 +152,7 @@ package common.messaging {
     +exchange() : TopicExchange
     +deadLetterExchange() : DirectExchange
     +deadLetterQueue() : Queue
+    +deadLetterBinding() : Binding
     +messageConverter() : MessageConverter
     +{static} eventQueue(String name) : Queue
   }

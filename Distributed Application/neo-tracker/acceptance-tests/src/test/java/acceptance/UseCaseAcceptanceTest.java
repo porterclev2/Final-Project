@@ -152,7 +152,7 @@ public class UseCaseAcceptanceTest {
     public void uc007MonitorTelescopeFleet() {
         await().atMost(TIMEOUT).pollInterval(Duration.ofSeconds(2)).until(() -> Set.copyOf(
                 get("/api/telescopes").jsonPath().getList("telescopeId", String.class)).containsAll(Set.of("scope-1", "scope-2")));
-        List<String> modes = get("/api/telescopes").jsonPath().getList("status", String.class);
+        List<String> modes = get("/api/telescopes").jsonPath().getList("mode", String.class);
         assertTrue(List.of("PARKED", "SLEWING", "TRACKING", "EXPOSING", "FAULT").containsAll(modes));
         List<String> completed = get("/api/tasks?status=COMPLETED").then().statusCode(200).extract().jsonPath()
                 .getList("status", String.class);

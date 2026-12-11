@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.amqp.core.Binding;
 import org.springframework.amqp.core.Queue;
 import org.springframework.amqp.support.converter.Jackson2JsonMessageConverter;
 
@@ -31,6 +32,14 @@ public class MessagingConfigTest {
     }
 
     @Test
+    public void testDeadLetterBinding() {
+        Binding binding = config.deadLetterBinding();
+        assertEquals("neo.dlx", binding.getExchange());
+        assertEquals("neo.dead-letter", binding.getDestination());
+        assertEquals("neo.dead-letter", binding.getRoutingKey());
+    }
+
+    @Test
     public void testMessageConverter() {
         assertInstanceOf(Jackson2JsonMessageConverter.class, config.messageConverter());
     }
@@ -41,5 +50,6 @@ public class MessagingConfigTest {
         assertEquals("watch.task-status", queue.getName());
         assertTrue(queue.isDurable());
         assertEquals("neo.dlx", queue.getArguments().get("x-dead-letter-exchange"));
+        assertEquals("neo.dead-letter", queue.getArguments().get("x-dead-letter-routing-key"));
     }
 }

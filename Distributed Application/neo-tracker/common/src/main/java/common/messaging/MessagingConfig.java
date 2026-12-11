@@ -1,5 +1,7 @@
 package common.messaging;
 
+import org.springframework.amqp.core.Binding;
+import org.springframework.amqp.core.BindingBuilder;
 import org.springframework.amqp.core.DirectExchange;
 import org.springframework.amqp.core.Queue;
 import org.springframework.amqp.core.QueueBuilder;
@@ -28,11 +30,17 @@ public class MessagingConfig {
     }
 
     @Bean
+    public Binding deadLetterBinding() {
+        return BindingBuilder.bind(deadLetterQueue()).to(deadLetterExchange()).with("neo.dead-letter");
+    }
+
+    @Bean
     public MessageConverter messageConverter() {
         return new Jackson2JsonMessageConverter();
     }
 
     public static Queue eventQueue(String name) {
-        return QueueBuilder.durable(name).deadLetterExchange(Routing.DEAD_LETTER_EXCHANGE).build();
+        return QueueBuilder.durable(name).deadLetterExchange(Routing.DEAD_LETTER_EXCHANGE).deadLetterRoutingKey("neo.dead-letter")
+                .build();
     }
 }
