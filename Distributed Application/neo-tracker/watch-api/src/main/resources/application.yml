@@ -7,6 +7,3 @@ spring:
     hibernate:
       ddl-auto: update
     open-in-view: false
-watch:
-  ingest-url: ${INGEST_URL:http://localhost:8081}
-  tasking-url: ${TASKING_URL:http://localhost:8083}

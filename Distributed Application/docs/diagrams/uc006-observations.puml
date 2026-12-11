@@ -7,59 +7,61 @@ autonumber
 actor Analyst
 participant WatchController as WC
 participant WatchService as WS
-participant AssessmentService as AS
-participant TaskingController as TC
+queue "RabbitMQ\nneo.events" as MQ
+participant ObjectAssessedListener as AH
+participant ObservationRequestedListener as RH
 participant TaskingService as TS
 database "tasking DB" as DB
 queue "telescope.tasks" as Q
 participant "TelescopeWorker\n(scope-1)" as TW
-queue "telescope.results" as RQ
 
 == Automatic follow-up after an assessment ==
-AS -> TC : POST /assessments AssessmentDto
-TC -> TS : planFor(dto)
+MQ -> AH : ObjectAssessed
+AH -> AH : skip if eventId was processed
+AH -> TS : onAssessed(event)
 TS -> DB : existsByObjectId(objectId)
 note right : Already planned: stop
 TS -> TS : switch (level): HIGH -> 3 tasks (priority 9, 5 x 20 s),\nELEVATED -> 1 task (priority 5, 3 x 30 s),\nFIREBALL, LOW, NONE -> none
 loop each planned observation
   TS -> DB : save(TaskRecord QUEUED)
-  TS -> Q : convertAndSend(TaskMessage, priority)
+  TS -> Q : sendTask(ObservationTask) with priority
+  TS -> MQ : publish task.status QUEUED
 end
 
 == Manual follow-up request ==
 Analyst -> WC : POST /api/objects/{id}/observations
 WC -> WS : requestObservation(id)
 WS -> WS : find ObjectView (404 if unknown)
-WS -> TC : POST /observations {objectId, targetName}
-TC -> TS : requestObservation(objectId, targetName)
+WS -> MQ : publish observation.requested
 WC --> Analyst : 202 Accepted {objectId, "REQUESTED"}
+MQ -> RH : ObservationRequested
+RH -> RH : skip if eventId was processed
+RH -> TS : onRequested(event)
 TS -> TS : 1 task (priority 5, 3 x 30 s)
 loop each planned observation
   TS -> DB : save(TaskRecord QUEUED)
-  TS -> Q : convertAndSend(TaskMessage, priority)
+  TS -> Q : sendTask(ObservationTask) with priority
+  TS -> MQ : publish task.status QUEUED
 end
 
 == A telescope runs the task ==
 Q -> TW : highest-priority task\n(one at a time per telescope)
-TW -> TC : POST /telescopes/scope-1/status SLEWING
-TC -> TS : updateTelescope(status)
-TS -> DB : task IN_PROGRESS
+TW -> MQ : publish observation.started
+note right : tasking-service sets the task IN_PROGRESS\nand publishes task.status
+TW -> TW : setMode(SLEWING) publishes telescope.status
 TW -> TW : slewTo(target): pause(angle / slew rate)
-TW -> TC : status TRACKING
+TW -> TW : setMode(TRACKING)
 loop exposures
-  TW -> TW : if (status.equals("FAULT")) throw;\nrandom fault check
-  TW -> TC : status EXPOSING
-  TW -> TW : pause(exposureSeconds)
-  TW -> TC : status TRACKING
+  TW -> TW : if (mode == FAULT) throw;\nrandom fault check
+  TW -> TW : setMode(EXPOSING), pause, setMode(TRACKING)
 end
-TW -> TC : status PARKED
-TW -> RQ : ObservationResultDto
-RQ -> TS : onResult(result)
-TS -> DB : task COMPLETED, exposuresTaken
+TW -> TW : setMode(PARKED)
+TW -> MQ : publish observation.completed
+note right : tasking-service sets the task COMPLETED\nand publishes task.status
 TW --> Q : ack
 
 alt a fault during an exposure
-  TW -> TW : status FAULT, pause(recoverySeconds), PARKED
+  TW -> TW : setMode(FAULT), pause(recoverySeconds), setMode(PARKED)
   TW --> Q : throw: task requeued for any telescope;\na fault on a redelivered task publishes\nobservation.completed with success = false
 else the telescope process stops mid-task
   Q -> Q : unacknowledged task is\nredelivered to scope-2

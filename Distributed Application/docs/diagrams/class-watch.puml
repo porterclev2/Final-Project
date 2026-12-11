@@ -15,45 +15,45 @@ package watch {
   class WatchController <<controller>> {
     -WatchService service
     +poll(PollRequest request) : ResponseEntity<PollAccepted>
-    +objects(String level, String kind) : List<ObjectView>
+    +objects(ThreatLevel level, ObjectKind kind) : List<ObjectView>
     +object(String id) : ObjectDetail
     +requestObservation(String id) : ResponseEntity<ObservationAccepted>
     +rules() : List<WatchRule>
     +addRule(WatchRuleRequest request) : ResponseEntity<WatchRule>
     +deleteRule(long id) : ResponseEntity<Void>
     +alerts() : List<Alert>
-    +tasks(String status) : List<TaskDto>
-    +telescopes() : List<TelescopeDto>
-    +recordAssessment(AssessmentDto dto) : ResponseEntity<Void>
+    +tasks(TaskStatus status) : List<TaskView>
+    +telescopes() : List<TelescopeView>
   }
   class WatchService {
     -ObjectViewRepository objects
+    -TaskViewRepository tasks
+    -TelescopeViewRepository telescopes
     -WatchRuleRepository rules
     -AlertRepository alerts
-    -RestTemplate rest
-    -String ingestUrl
-    -String taskingUrl
+    -EventPublisher publisher
     +requestPoll(PollRequest request) : UUID
-    +objects(String level, String kind) : List<ObjectView>
+    +objects(ThreatLevel level, ObjectKind kind) : List<ObjectView>
     +object(String id) : ObjectDetail
     +requestObservation(String objectId)
     +rules() : List<WatchRule>
     +addRule(WatchRuleRequest request) : WatchRule
     +deleteRule(long id)
     +alerts() : List<Alert>
-    +tasks(String status) : List<TaskDto>
-    +telescopes() : List<TelescopeDto>
-    +recordAssessment(AssessmentDto dto)
-    -matches(WatchRule rule, ObjectView object) : boolean
+    +tasks(TaskStatus status) : List<TaskView>
+    +telescopes() : List<TelescopeView>
+    +recordAssessment(ObjectAssessed event)
+    +recordTask(TaskStatusChanged event)
+    +recordTelescope(TelescopeStatusChanged event)
   }
   class ObjectView <<entity>> {
     -String objectId
-    -String kind
+    -ObjectKind kind
     -String name
     -Instant approachTime
     -Double diameterMeters
     -Double missDistanceKm
-    -String level
+    -ThreatLevel level
     -String rule
     -String reason
     -Instant updatedAt
@@ -62,10 +62,11 @@ package watch {
   class WatchRule <<entity>> {
     -Long id
     -String owner
-    -String minLevel
-    -String kind
+    -ThreatLevel minLevel
+    -ObjectKind kind
     -Double maxMissDistanceKm
     +getters and setters
+    +matches(ObjectView object) : boolean
   }
   class Alert <<entity>> {
     -Long id
@@ -73,8 +74,24 @@ package watch {
     -String owner
     -String objectId
     -String objectName
-    -String level
+    -ThreatLevel level
     -Instant createdAt
+    +getters and setters
+  }
+  class TaskView <<entity>> {
+    -UUID taskId
+    -String objectId
+    -String targetName
+    -TaskStatus status
+    -String telescopeId
+    -Instant updatedAt
+    +getters and setters
+  }
+  class TelescopeView <<entity>> {
+    -String telescopeId
+    -TelescopeMode mode
+    -UUID taskId
+    -Instant updatedAt
     +getters and setters
   }
   interface ObjectViewRepository <<repository>> {
@@ -86,6 +103,14 @@ package watch {
   interface AlertRepository <<repository>> {
     JpaRepository<Alert, Long>
     +existsByRuleIdAndObjectId(Long ruleId, String objectId) : boolean
+  }
+  interface TaskViewRepository <<repository>> {
+    JpaRepository<TaskView, UUID>
+    +findByObjectId(String objectId) : List<TaskView>
+    +findByStatus(TaskStatus status) : List<TaskView>
+  }
+  interface TelescopeViewRepository <<repository>> {
+    JpaRepository<TelescopeView, String>
   }
   class PollRequest <<record>> {
     LocalDate from
@@ -106,39 +131,41 @@ package watch {
   }
   class ObjectDetail <<record>> {
     ObjectView object
-    List<TaskDto> tasks
-  }
-  class AssessmentDto <<record>> {
-    String objectId
-    String kind
-    String name
-    Instant approachTime
-    Double diameterMeters
-    Double missDistanceKm
-    String level
-    String rule
-    String reason
-  }
-  class TaskDto <<record>> {
-    UUID taskId
-    String objectId
-    String targetName
-    String status
-    String telescopeId
-    Instant updatedAt
-  }
-  class TelescopeDto <<record>> {
-    String telescopeId
-    String status
-    UUID taskId
-    Instant updatedAt
+    List<TaskView> tasks
   }
   class NotFoundException
   class ApiExceptionHandler <<advice>> {
     +notFound(NotFoundException e) : ResponseEntity<Map<String, String>>
     +badRequest(IllegalArgumentException e) : ResponseEntity<Map<String, String>>
-    +upstreamFailed(RestClientException e) : ResponseEntity<Map<String, String>>
   }
+  class RabbitConfig <<config>> {
+    +objectAssessedQueue() : Queue
+    +taskStatusQueue() : Queue
+    +telescopeStatusQueue() : Queue
+    +bindings(TopicExchange exchange) : Declarables
+  }
+}
+
+package watch.messaging {
+  class ObjectAssessedListener {
+    -WatchService service
+    -Set<UUID> processed
+    +onObjectAssessed(ObjectAssessed event)
+  }
+  class TaskStatusListener {
+    -WatchService service
+    -Set<UUID> processed
+    +onTaskStatus(TaskStatusChanged event)
+  }
+  class TelescopeStatusListener {
+    -WatchService service
+    -Set<UUID> processed
+    +onTelescopeStatus(TelescopeStatusChanged event)
+  }
+}
+
+package common.messaging {
+  class EventPublisher
 }
 
 WatchController --> WatchService
@@ -146,16 +173,21 @@ WatchController ..> PollRequest
 WatchController ..> PollAccepted
 WatchController ..> ObservationAccepted
 WatchController ..> WatchRuleRequest
-WatchController ..> AssessmentDto
 WatchService ..> ObjectDetail
-WatchService ..> TaskDto
-WatchService ..> TelescopeDto
 WatchService --> ObjectViewRepository
 WatchService --> WatchRuleRepository
 WatchService --> AlertRepository
+WatchService --> TaskViewRepository
+WatchService --> TelescopeViewRepository
+WatchService --> EventPublisher
 WatchService ..> NotFoundException
 ApiExceptionHandler ..> NotFoundException
 ObjectViewRepository ..> ObjectView
 WatchRuleRepository ..> WatchRule
 AlertRepository ..> Alert
+TaskViewRepository ..> TaskView
+TelescopeViewRepository ..> TelescopeView
+ObjectAssessedListener --> WatchService
+TaskStatusListener --> WatchService
+TelescopeStatusListener --> WatchService
 @enduml

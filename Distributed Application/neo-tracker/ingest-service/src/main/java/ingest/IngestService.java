@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 import org.slf4j.Logger;
@@ -24,6 +25,11 @@ import org.springframework.web.client.RestTemplate;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import common.events.ObjectDetected;
+import common.events.ObjectKind;
+import common.messaging.EventPublisher;
+import common.messaging.Routing;
+
 @Service
 public class IngestService {
 
@@ -34,22 +40,22 @@ public class IngestService {
     private final String fireballUrl;
     private final String apiKey;
     private final boolean offline;
-    private final String assessmentUrl;
+    private final EventPublisher publisher;
     private final Set<String> seen = ConcurrentHashMap.newKeySet();
 
     public IngestService(RestTemplateBuilder builder, @Value("${ingest.neows-url}") String neoWsUrl,
             @Value("${ingest.fireball-url}") String fireballUrl, @Value("${ingest.api-key}") String apiKey,
-            @Value("${ingest.offline}") boolean offline, @Value("${ingest.assessment-url}") String assessmentUrl) {
+            @Value("${ingest.offline}") boolean offline, EventPublisher publisher) {
         this.rest = builder.build();
         this.neoWsUrl = neoWsUrl;
         this.fireballUrl = fireballUrl;
         this.apiKey = apiKey;
         this.offline = offline;
-        this.assessmentUrl = assessmentUrl;
+        this.publisher = publisher;
     }
 
-    public synchronized int poll(LocalDate from, LocalDate to) {
-        List<DetectedObjectDto> objects = new ArrayList<>();
+    public synchronized int poll(UUID pollId, LocalDate from, LocalDate to) {
+        List<ObjectDetected> objects = new ArrayList<>();
         try {
             objects.addAll(pollNeoWs(from, to));
         } catch (RuntimeException e) {
@@ -61,28 +67,24 @@ public class IngestService {
             log.warn("Fireball feed failed: {}", e.getMessage());
         }
         int sent = 0;
-        for (DetectedObjectDto dto : objects) {
-            if (seen.add(dto.objectId())) {
-                try {
-                    rest.postForEntity(assessmentUrl + "/assessments", dto, Void.class);
-                    sent++;
-                } catch (RuntimeException e) {
-                    log.warn("Could not send {} to assessment-service: {}", dto.objectId(), e.getMessage());
-                }
+        for (ObjectDetected event : objects) {
+            if (seen.add(event.objectId())) {
+                publisher.publish(Routing.OBJECT_DETECTED, event);
+                sent++;
             }
         }
-        log.info("Poll {} to {}: {} objects, {} new", from, to, objects.size(), sent);
+        log.info("Poll {} for {} to {}: {} objects, {} new", pollId, from, to, objects.size(), sent);
         return sent;
     }
 
     @Scheduled(fixedDelayString = "${ingest.poll-interval}", initialDelayString = "${ingest.poll-interval}")
     public void pollUpcomingWeek() {
         LocalDate today = LocalDate.now(ZoneOffset.UTC);
-        poll(today, today.plusDays(7));
+        poll(UUID.randomUUID(), today, today.plusDays(7));
     }
 
     @SuppressWarnings("unchecked")
-    private List<DetectedObjectDto> pollNeoWs(LocalDate from, LocalDate to) {
+    private List<ObjectDetected> pollNeoWs(LocalDate from, LocalDate to) {
         List<Map<String, Object>> bodies = new ArrayList<>();
         if (offline) {
             try {
@@ -99,7 +101,7 @@ public class IngestService {
                 start = end.plusDays(1);
             }
         }
-        List<DetectedObjectDto> objects = new ArrayList<>();
+        List<ObjectDetected> objects = new ArrayList<>();
         for (Map<String, Object> body : bodies) {
             Map<String, List<Map<String, Object>>> byDate = (Map<String, List<Map<String, Object>>>) body.get("near_earth_objects");
             for (List<Map<String, Object>> day : byDate.values()) {
@@ -115,7 +117,7 @@ public class IngestService {
                     double max = ((Number) meters.get("estimated_diameter_max")).doubleValue();
                     Map<String, Object> velocity = (Map<String, Object>) approach.get("relative_velocity");
                     Map<String, Object> miss = (Map<String, Object>) approach.get("miss_distance");
-                    objects.add(new DetectedObjectDto((String) neo.get("id"), "ASTEROID", (String) neo.get("name"),
+                    objects.add(ObjectDetected.of((String) neo.get("id"), ObjectKind.ASTEROID, (String) neo.get("name"),
                             Instant.ofEpochMilli(((Number) approach.get("epoch_date_close_approach")).longValue()),
                             (min + max) / 2, Double.parseDouble((String) miss.get("kilometers")),
                             Double.parseDouble((String) velocity.get("kilometers_per_second")),
@@ -127,7 +129,7 @@ public class IngestService {
     }
 
     @SuppressWarnings("unchecked")
-    private List<DetectedObjectDto> pollFireballs(LocalDate from, LocalDate to) {
+    private List<ObjectDetected> pollFireballs(LocalDate from, LocalDate to) {
         Map<String, Object> body;
         if (offline) {
             try {
@@ -138,7 +140,7 @@ public class IngestService {
         } else {
             body = rest.getForObject(fireballUrl + "?date-min=" + from + "&date-max=" + to, Map.class);
         }
-        List<DetectedObjectDto> objects = new ArrayList<>();
+        List<ObjectDetected> objects = new ArrayList<>();
         List<String> fields = (List<String>) body.get("fields");
         List<List<String>> data = (List<List<String>>) body.get("data");
         if (fields == null || data == null) {
@@ -149,7 +151,7 @@ public class IngestService {
             String date = row.get(fields.indexOf("date"));
             String energy = row.get(fields.indexOf("impact-e"));
             String velocity = row.get(fields.indexOf("vel"));
-            objects.add(new DetectedObjectDto("FB-" + date.replaceAll("[^0-9]", ""), "FIREBALL", "Fireball " + date,
+            objects.add(ObjectDetected.of("FB-" + date.replaceAll("[^0-9]", ""), ObjectKind.FIREBALL, "Fireball " + date,
                     LocalDateTime.parse(date, format).toInstant(ZoneOffset.UTC), null, null,
                     velocity == null ? null : Double.parseDouble(velocity), false,
                     energy == null ? null : Double.parseDouble(energy)));

@@ -12,42 +12,14 @@ package assessment {
   class AssessmentApplication {
     +{static} main(String[] args)
   }
-  class AssessmentController <<controller>> {
-    -AssessmentService service
-    +assess(DetectedObjectDto dto) : ResponseEntity<Void>
-  }
-  class DetectedObjectDto <<record>> {
-    String objectId
-    String kind
-    String name
-    Instant approachTime
-    Double diameterMeters
-    Double missDistanceKm
-    Double velocityKps
-    boolean hazardous
-    Double impactEnergyKt
-  }
-  class AssessmentDto <<record>> {
-    String objectId
-    String kind
-    String name
-    Instant approachTime
-    Double diameterMeters
-    Double missDistanceKm
-    String level
-    String rule
-    String reason
-  }
   class AssessmentService {
     -AssessmentRepository repository
-    -RestTemplate rest
-    -String taskingUrl
-    -String watchUrl
-    +assess(DetectedObjectDto dto) : Assessment
+    -EventPublisher publisher
+    +assess(ObjectDetected event) : Assessment
   }
   class Assessment <<entity>> {
     -String objectId
-    -String kind
+    -ObjectKind kind
     -String name
     -Instant approachTime
     -Double diameterMeters
@@ -55,20 +27,36 @@ package assessment {
     -Double velocityKps
     -boolean hazardous
     -Double impactEnergyKt
-    -String level
+    -ThreatLevel level
     -String rule
     -String reason
     -Instant assessedAt
     +getters and setters
+    +toEvent() : ObjectAssessed
   }
   interface AssessmentRepository <<repository>> {
     JpaRepository<Assessment, String>
   }
+  class RabbitConfig <<config>> {
+    +objectDetectedQueue() : Queue
+    +objectDetectedBinding(Queue queue, TopicExchange exchange) : Binding
+  }
 }
 
-AssessmentController --> AssessmentService
-AssessmentController ..> DetectedObjectDto
-AssessmentService ..> AssessmentDto
+package assessment.messaging {
+  class ObjectDetectedListener {
+    -AssessmentService service
+    -Set<UUID> processed
+    +onObjectDetected(ObjectDetected event)
+  }
+}
+
+package common.messaging {
+  class EventPublisher
+}
+
 AssessmentService --> AssessmentRepository
 AssessmentRepository ..> Assessment
+ObjectDetectedListener --> AssessmentService
+AssessmentService --> EventPublisher
 @enduml

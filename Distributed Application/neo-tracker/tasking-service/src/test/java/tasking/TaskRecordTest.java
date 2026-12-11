@@ -8,6 +8,9 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
+import common.events.ObservationTask;
+import common.events.TaskStatus;
+
 public class TaskRecordTest {
 
     TaskRecord task = new TaskRecord();
@@ -57,8 +60,8 @@ public class TaskRecordTest {
 
     @Test
     public void testStatus() {
-        task.setStatus("QUEUED");
-        assertEquals("QUEUED", task.getStatus());
+        task.setStatus(TaskStatus.QUEUED);
+        assertEquals(TaskStatus.QUEUED, task.getStatus());
     }
 
     @Test
@@ -83,5 +86,18 @@ public class TaskRecordTest {
     public void testUpdatedAt() {
         task.setUpdatedAt(Instant.parse("2026-12-10T00:01:00Z"));
         assertEquals(Instant.parse("2026-12-10T00:01:00Z"), task.getUpdatedAt());
+    }
+
+    @Test
+    public void testToTask() {
+        UUID id = UUID.fromString("00000000-0000-0000-0000-000000000001");
+        task.setTaskId(id);
+        task.setObjectId("3901001");
+        task.setTargetName("(2026 XA1)");
+        task.setPriority(9);
+        task.setExposures(5);
+        task.setExposureSeconds(20.0);
+        ObservationTask message = task.toTask();
+        assertEquals(new ObservationTask(message.eventId(), message.occurredAt(), id, "3901001", "(2026 XA1)", 9, 5, 20.0), message);
     }
 }

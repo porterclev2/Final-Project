@@ -8,47 +8,55 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
 import java.util.List;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.springframework.amqp.rabbit.core.RabbitTemplate;
-import org.springframework.boot.web.client.RestTemplateBuilder;
-import org.springframework.web.client.ResourceAccessException;
-import org.springframework.web.client.RestTemplate;
+import org.mockito.InOrder;
+import org.springframework.amqp.AmqpConnectException;
+
+import common.events.ObservationCompleted;
+import common.events.ObservationStarted;
+import common.events.ObservationTask;
+import common.events.TelescopeMode;
+import common.events.TelescopeStatusChanged;
+import common.messaging.EventPublisher;
+import common.messaging.Routing;
 
 public class TelescopeWorkerTest {
 
     static final UUID TASK = UUID.fromString("00000000-0000-0000-0000-000000000001");
-    static final String STATUS_URL = "http://tasking/telescopes/{id}/status";
 
-    RabbitTemplate rabbit = mock(RabbitTemplate.class);
-    RestTemplate rest = mock(RestTemplate.class);
-    TaskMessage task = new TaskMessage(TASK, "3901001", "(2026 XA1)", 9, 3, 20.0);
+    EventPublisher publisher = mock(EventPublisher.class);
+    ObservationTask task = ObservationTask.of(TASK, "3901001", "(2026 XA1)", 9, 3, 20.0);
 
     TelescopeWorker worker(double faultRate) {
-        RestTemplateBuilder builder = mock(RestTemplateBuilder.class);
-        when(builder.build()).thenReturn(rest);
-        return new TelescopeWorker(rabbit, builder, "scope-1", "http://tasking", 0.0, faultRate, 5);
+        return new TelescopeWorker(publisher, "scope-1", 0.0, faultRate, 5);
     }
 
-    List<TelescopeStatusDto> reported(int count) {
-        ArgumentCaptor<Object> body = ArgumentCaptor.forClass(Object.class);
-        verify(rest, times(count)).postForEntity(eq(STATUS_URL), body.capture(), eq(Void.class), eq("scope-1"));
-        return body.getAllValues().stream().map(TelescopeStatusDto.class::cast).toList();
+    List<TelescopeStatusChanged> reported(int count) {
+        ArgumentCaptor<TelescopeStatusChanged> captor = ArgumentCaptor.forClass(TelescopeStatusChanged.class);
+        verify(publisher, times(count)).publish(eq(Routing.TELESCOPE_STATUS), captor.capture());
+        return captor.getAllValues();
     }
 
-    ObservationResultDto result() {
-        ArgumentCaptor<Object> body = ArgumentCaptor.forClass(Object.class);
-        verify(rabbit).convertAndSend(eq("telescope.results"), body.capture());
-        return (ObservationResultDto) body.getValue();
+    List<TelescopeMode> modes(int count) {
+        return reported(count).stream().map(TelescopeStatusChanged::mode).toList();
+    }
+
+    ObservationCompleted completed() {
+        ArgumentCaptor<ObservationCompleted> captor = ArgumentCaptor.forClass(ObservationCompleted.class);
+        verify(publisher).publish(eq(Routing.OBSERVATION_COMPLETED), captor.capture());
+        return captor.getValue();
     }
 
     @Test
@@ -59,38 +67,50 @@ public class TelescopeWorkerTest {
     @Test
     public void testAnnounceReportsParked() {
         worker(0.0).announce();
-        TelescopeStatusDto status = reported(1).get(0);
+        TelescopeStatusChanged status = reported(1).get(0);
         assertEquals("scope-1", status.telescopeId());
-        assertEquals("PARKED", status.status());
+        assertEquals(TelescopeMode.PARKED, status.mode());
         assertNull(status.taskId());
-        assertNotNull(status.updatedAt());
     }
 
     @Test
-    public void testAnnounceIgnoresUnreachableTasking() {
-        when(rest.postForEntity(eq(STATUS_URL), any(), eq(Void.class), eq("scope-1")))
-                .thenThrow(new ResourceAccessException("down"));
+    public void testAnnounceIgnoresUnreachableBroker() {
+        doThrow(new AmqpConnectException(new RuntimeException("down"))).when(publisher).publish(eq(Routing.TELESCOPE_STATUS), any());
         worker(0.0).announce();
         reported(1);
     }
 
     @Test
+    public void testOnTaskPublishesStartedFirst() {
+        worker(0.0).onTask(task, false);
+        ArgumentCaptor<ObservationStarted> started = ArgumentCaptor.forClass(ObservationStarted.class);
+        InOrder order = inOrder(publisher);
+        order.verify(publisher).publish(eq(Routing.OBSERVATION_STARTED), started.capture());
+        order.verify(publisher, atLeastOnce()).publish(eq(Routing.TELESCOPE_STATUS), any());
+        assertEquals(TASK, started.getValue().taskId());
+        assertEquals("scope-1", started.getValue().telescopeId());
+    }
+
+    @Test
     public void testOnTaskRunsEveryExposure() {
         worker(0.0).onTask(task, false);
-        List<String> statuses = reported(9).stream().map(TelescopeStatusDto::status).toList();
-        assertEquals(List.of("SLEWING", "TRACKING", "EXPOSING", "TRACKING", "EXPOSING", "TRACKING", "EXPOSING", "TRACKING", "PARKED"), statuses);
-        ObservationResultDto result = result();
-        assertEquals(new ObservationResultDto(TASK, "scope-1", 3, true, "Took 3 exposures"), result);
+        assertEquals(List.of(TelescopeMode.SLEWING, TelescopeMode.TRACKING, TelescopeMode.EXPOSING, TelescopeMode.TRACKING,
+                TelescopeMode.EXPOSING, TelescopeMode.TRACKING, TelescopeMode.EXPOSING, TelescopeMode.TRACKING,
+                TelescopeMode.PARKED), modes(9));
+        ObservationCompleted result = completed();
+        assertEquals(TASK, result.taskId());
+        assertEquals("scope-1", result.telescopeId());
+        assertEquals(3, result.exposuresTaken());
+        assertTrue(result.success());
+        assertEquals("Took 3 exposures", result.message());
     }
 
     @Test
     public void testStatusCarriesTaskUntilParked() {
         worker(0.0).onTask(task, false);
-        List<TelescopeStatusDto> statuses = reported(9);
-        for (TelescopeStatusDto status : statuses.subList(0, 8)) {
-            assertEquals("scope-1", status.telescopeId());
+        List<TelescopeStatusChanged> statuses = reported(9);
+        for (TelescopeStatusChanged status : statuses.subList(0, 8)) {
             assertEquals(TASK, status.taskId());
-            assertNotNull(status.updatedAt());
         }
         assertNull(statuses.get(8).taskId());
     }
@@ -100,40 +120,32 @@ public class TelescopeWorkerTest {
         TelescopeWorker worker = worker(1.0);
         IllegalStateException fault = assertThrows(IllegalStateException.class, () -> worker.onTask(task, false));
         assertEquals("Fault during exposure 1", fault.getMessage());
-        List<String> statuses = reported(4).stream().map(TelescopeStatusDto::status).toList();
-        assertEquals(List.of("SLEWING", "TRACKING", "FAULT", "PARKED"), statuses);
-        verify(rabbit, never()).convertAndSend(eq("telescope.results"), any(Object.class));
+        assertEquals(List.of(TelescopeMode.SLEWING, TelescopeMode.TRACKING, TelescopeMode.FAULT, TelescopeMode.PARKED), modes(4));
+        verify(publisher, never()).publish(eq(Routing.OBSERVATION_COMPLETED), any());
     }
 
     @Test
     public void testFaultOnRedeliveryReportsFailure() {
         worker(1.0).onTask(task, true);
-        ObservationResultDto result = result();
+        ObservationCompleted result = completed();
         assertFalse(result.success());
         assertEquals(0, result.exposuresTaken());
         assertEquals("Fault during exposure 1", result.message());
+        assertEquals(TelescopeMode.PARKED, modes(4).get(3));
     }
 
     @Test
-    public void testWorkerRecoversAfterFault() {
-        TelescopeWorker worker = worker(1.0);
-        worker.onTask(task, true);
-        assertTrue(reported(4).get(3).status().equals("PARKED"));
-    }
-
-    @Test
-    public void testStatusReportFailureIsIgnored() {
-        when(rest.postForEntity(eq(STATUS_URL), any(), eq(Void.class), eq("scope-1")))
-                .thenThrow(new ResourceAccessException("down"));
+    public void testStatusPublishFailureIsIgnored() {
+        doThrow(new AmqpConnectException(new RuntimeException("down"))).when(publisher).publish(eq(Routing.TELESCOPE_STATUS), any());
         worker(0.0).onTask(task, false);
-        assertTrue(result().success());
+        assertTrue(completed().success());
     }
 
     @Test
-    public void testSlewDependsOnTarget() {
+    public void testSecondTaskSlewsFromLastTarget() {
         TelescopeWorker worker = worker(0.0);
         worker.onTask(task, false);
-        worker.onTask(new TaskMessage(UUID.randomUUID(), "3901002", "(2026 XB4)", 5, 1, 30.0), false);
-        verify(rabbit, times(2)).convertAndSend(eq("telescope.results"), any(Object.class));
+        worker.onTask(ObservationTask.of(UUID.randomUUID(), "3901002", "(2026 XB4)", 5, 1, 30.0), false);
+        verify(publisher, times(2)).publish(eq(Routing.OBSERVATION_COMPLETED), any());
     }
 }

@@ -3,7 +3,11 @@ package tasking;
 import java.time.Instant;
 import java.util.UUID;
 
+import common.events.ObservationTask;
+import common.events.TaskStatus;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 
 @Entity
@@ -16,7 +20,8 @@ public class TaskRecord {
     private int priority;
     private int exposures;
     private double exposureSeconds;
-    private String status;
+    @Enumerated(EnumType.STRING)
+    private TaskStatus status;
     private String telescopeId;
     private int exposuresTaken;
     private Instant createdAt;
@@ -70,11 +75,11 @@ public class TaskRecord {
         this.exposureSeconds = exposureSeconds;
     }
 
-    public String getStatus() {
+    public TaskStatus getStatus() {
         return status;
     }
 
-    public void setStatus(String status) {
+    public void setStatus(TaskStatus status) {
         this.status = status;
     }
 
@@ -108,5 +113,9 @@ public class TaskRecord {
 
     public void setUpdatedAt(Instant updatedAt) {
         this.updatedAt = updatedAt;
+    }
+
+    public ObservationTask toTask() {
+        return ObservationTask.of(taskId, objectId, targetName, priority, exposures, exposureSeconds);
     }
 }

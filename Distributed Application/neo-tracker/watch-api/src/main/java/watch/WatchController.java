@@ -12,6 +12,10 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import common.events.ObjectKind;
+import common.events.TaskStatus;
+import common.events.ThreatLevel;
+
 @RestController
 public class WatchController {
 
@@ -27,7 +31,8 @@ public class WatchController {
     }
 
     @GetMapping("/api/objects")
-    public List<ObjectView> objects(@RequestParam(required = false) String level, @RequestParam(required = false) String kind) {
+    public List<ObjectView> objects(@RequestParam(required = false) ThreatLevel level,
+            @RequestParam(required = false) ObjectKind kind) {
         return service.objects(level, kind);
     }
 
@@ -64,18 +69,12 @@ public class WatchController {
     }
 
     @GetMapping("/api/tasks")
-    public List<TaskDto> tasks(@RequestParam(required = false) String status) {
+    public List<TaskView> tasks(@RequestParam(required = false) TaskStatus status) {
         return service.tasks(status);
     }
 
     @GetMapping("/api/telescopes")
-    public List<TelescopeDto> telescopes() {
+    public List<TelescopeView> telescopes() {
         return service.telescopes();
-    }
-
-    @PostMapping("/internal/assessments")
-    public ResponseEntity<Void> recordAssessment(@RequestBody AssessmentDto dto) {
-        service.recordAssessment(dto);
-        return ResponseEntity.ok().build();
     }
 }

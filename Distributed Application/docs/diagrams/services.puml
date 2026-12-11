@@ -26,17 +26,16 @@ A -- ADB
 T -- TDB
 I --> NEO : HTTPS GET
 I --> FB : HTTPS GET
-W --> I : REST POST /polls
-I --> A : REST POST /assessments
-A --> T : REST POST /assessments
-A --> W : REST POST\n/internal/assessments
-W --> T : REST GET /tasks, /telescopes\nPOST /observations
-N1 --> T : REST POST\n/telescopes/{id}/status
-N2 --> T : REST POST\n/telescopes/{id}/status
-T --> MQ : TaskMessage\n(telescope.tasks)
-MQ --> N1 : TaskMessage
-MQ --> N2 : TaskMessage
-N1 --> MQ : ObservationResultDto\n(telescope.results)
-N2 --> MQ : ObservationResultDto
-MQ --> T : ObservationResultDto
+W --> MQ : PollRequested\nObservationRequested
+MQ --> W : ObjectAssessed\nTaskStatusChanged\nTelescopeStatusChanged
+MQ --> I : PollRequested
+I --> MQ : ObjectDetected
+MQ --> A : ObjectDetected
+A --> MQ : ObjectAssessed
+MQ --> T : ObjectAssessed, ObservationRequested\nObservationStarted, ObservationCompleted
+T --> MQ : ObservationTask\nTaskStatusChanged
+MQ --> N1 : ObservationTask
+MQ --> N2 : ObservationTask
+N1 --> MQ : ObservationStarted/Completed\nTelescopeStatusChanged
+N2 --> MQ : ObservationStarted/Completed\nTelescopeStatusChanged
 @enduml

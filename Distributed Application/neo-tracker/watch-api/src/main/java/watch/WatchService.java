@@ -1,35 +1,41 @@
 package watch;
 
 import java.time.Instant;
-import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.web.client.RestTemplateBuilder;
 import org.springframework.stereotype.Service;
-import org.springframework.web.client.RestTemplate;
+
+import common.events.ObjectAssessed;
+import common.events.ObjectKind;
+import common.events.ObservationRequested;
+import common.events.PollRequested;
+import common.events.TaskStatus;
+import common.events.TaskStatusChanged;
+import common.events.TelescopeStatusChanged;
+import common.events.ThreatLevel;
+import common.messaging.EventPublisher;
+import common.messaging.Routing;
 
 @Service
 public class WatchService {
 
     private final ObjectViewRepository objects;
+    private final TaskViewRepository tasks;
+    private final TelescopeViewRepository telescopes;
     private final WatchRuleRepository rules;
     private final AlertRepository alerts;
-    private final RestTemplate rest;
-    private final String ingestUrl;
-    private final String taskingUrl;
+    private final EventPublisher publisher;
 
-    public WatchService(ObjectViewRepository objects, WatchRuleRepository rules, AlertRepository alerts, RestTemplateBuilder builder,
-            @Value("${watch.ingest-url}") String ingestUrl, @Value("${watch.tasking-url}") String taskingUrl) {
+    public WatchService(ObjectViewRepository objects, TaskViewRepository tasks, TelescopeViewRepository telescopes,
+            WatchRuleRepository rules, AlertRepository alerts, EventPublisher publisher) {
         this.objects = objects;
+        this.tasks = tasks;
+        this.telescopes = telescopes;
         this.rules = rules;
         this.alerts = alerts;
-        this.rest = builder.build();
-        this.ingestUrl = ingestUrl;
-        this.taskingUrl = taskingUrl;
+        this.publisher = publisher;
     }
 
     public UUID requestPoll(PollRequest request) {
@@ -39,32 +45,27 @@ public class WatchService {
         if (request.to().isBefore(request.from())) {
             throw new IllegalArgumentException("The end date is before the start date");
         }
-        return rest.postForObject(ingestUrl + "/polls", request, PollAccepted.class).pollId();
+        UUID pollId = UUID.randomUUID();
+        publisher.publish(Routing.POLL_REQUESTED, PollRequested.of(pollId, request.from(), request.to()));
+        return pollId;
     }
 
-    public List<ObjectView> objects(String level, String kind) {
-        if (level != null && !List.of("NONE", "LOW", "ELEVATED", "HIGH").contains(level)) {
-            throw new IllegalArgumentException("Unknown level: " + level);
-        }
-        if (kind != null && !List.of("ASTEROID", "FIREBALL").contains(kind)) {
-            throw new IllegalArgumentException("Unknown kind: " + kind);
-        }
+    public List<ObjectView> objects(ThreatLevel level, ObjectKind kind) {
         return objects.findAll().stream()
-                .filter(o -> level == null || level.equals(o.getLevel()))
-                .filter(o -> kind == null || kind.equals(o.getKind()))
+                .filter(o -> level == null || level == o.getLevel())
+                .filter(o -> kind == null || kind == o.getKind())
                 .sorted(Comparator.comparing(ObjectView::getApproachTime, Comparator.nullsLast(Comparator.naturalOrder())))
                 .toList();
     }
 
     public ObjectDetail object(String id) {
         ObjectView object = objects.findById(id).orElseThrow(() -> new NotFoundException("No object with id " + id));
-        TaskDto[] tasks = rest.getForObject(taskingUrl + "/tasks?objectId={id}", TaskDto[].class, id);
-        return new ObjectDetail(object, tasks == null ? List.of() : Arrays.asList(tasks));
+        return new ObjectDetail(object, tasks.findByObjectId(id));
     }
 
     public void requestObservation(String objectId) {
         ObjectView object = objects.findById(objectId).orElseThrow(() -> new NotFoundException("No object with id " + objectId));
-        rest.postForEntity(taskingUrl + "/observations", Map.of("objectId", objectId, "targetName", object.getName()), Void.class);
+        publisher.publish(Routing.OBSERVATION_REQUESTED, ObservationRequested.of(objectId, object.getName(), "analyst"));
     }
 
     public List<WatchRule> rules() {
@@ -75,16 +76,13 @@ public class WatchService {
         if (request.owner() == null || request.owner().isBlank()) {
             throw new IllegalArgumentException("The owner is required");
         }
-        if (request.minLevel() == null || !List.of("NONE", "LOW", "ELEVATED", "HIGH").contains(request.minLevel())) {
-            throw new IllegalArgumentException("Unknown level: " + request.minLevel());
-        }
-        if (request.kind() != null && !List.of("ASTEROID", "FIREBALL").contains(request.kind())) {
-            throw new IllegalArgumentException("Unknown kind: " + request.kind());
+        if (request.minLevel() == null) {
+            throw new IllegalArgumentException("The minimum level is required");
         }
         WatchRule rule = new WatchRule();
         rule.setOwner(request.owner());
-        rule.setMinLevel(request.minLevel());
-        rule.setKind(request.kind());
+        rule.setMinLevel(ThreatLevel.valueOf(request.minLevel()));
+        rule.setKind(request.kind() == null ? null : ObjectKind.valueOf(request.kind()));
         rule.setMaxMissDistanceKm(request.maxMissDistanceKm());
         return rules.save(rule);
     }
@@ -100,35 +98,29 @@ public class WatchService {
         return alerts.findAll().stream().sorted(Comparator.comparing(Alert::getCreatedAt).reversed()).toList();
     }
 
-    public List<TaskDto> tasks(String status) {
-        if (status == null) {
-            return Arrays.asList(rest.getForObject(taskingUrl + "/tasks", TaskDto[].class));
-        }
-        if (!List.of("QUEUED", "IN_PROGRESS", "COMPLETED", "FAILED").contains(status)) {
-            throw new IllegalArgumentException("Unknown status: " + status);
-        }
-        return Arrays.asList(rest.getForObject(taskingUrl + "/tasks?status={status}", TaskDto[].class, status));
+    public List<TaskView> tasks(TaskStatus status) {
+        return status == null ? tasks.findAll() : tasks.findByStatus(status);
     }
 
-    public List<TelescopeDto> telescopes() {
-        return Arrays.asList(rest.getForObject(taskingUrl + "/telescopes", TelescopeDto[].class));
+    public List<TelescopeView> telescopes() {
+        return telescopes.findAll().stream().sorted(Comparator.comparing(TelescopeView::getTelescopeId)).toList();
     }
 
-    public void recordAssessment(AssessmentDto dto) {
-        ObjectView object = objects.findById(dto.objectId()).orElseGet(ObjectView::new);
-        object.setObjectId(dto.objectId());
-        object.setKind(dto.kind());
-        object.setName(dto.name());
-        object.setApproachTime(dto.approachTime());
-        object.setDiameterMeters(dto.diameterMeters());
-        object.setMissDistanceKm(dto.missDistanceKm());
-        object.setLevel(dto.level());
-        object.setRule(dto.rule());
-        object.setReason(dto.reason());
-        object.setUpdatedAt(Instant.now());
+    public void recordAssessment(ObjectAssessed event) {
+        ObjectView object = objects.findById(event.objectId()).orElseGet(ObjectView::new);
+        object.setObjectId(event.objectId());
+        object.setKind(event.kind());
+        object.setName(event.name());
+        object.setApproachTime(event.approachTime());
+        object.setDiameterMeters(event.diameterMeters());
+        object.setMissDistanceKm(event.missDistanceKm());
+        object.setLevel(event.level());
+        object.setRule(event.rule());
+        object.setReason(event.reason());
+        object.setUpdatedAt(event.occurredAt());
         objects.save(object);
         for (WatchRule rule : rules.findAll()) {
-            if (matches(rule, object) && !alerts.existsByRuleIdAndObjectId(rule.getId(), object.getObjectId())) {
+            if (rule.matches(object) && !alerts.existsByRuleIdAndObjectId(rule.getId(), object.getObjectId())) {
                 Alert alert = new Alert();
                 alert.setRuleId(rule.getId());
                 alert.setOwner(rule.getOwner());
@@ -141,15 +133,23 @@ public class WatchService {
         }
     }
 
-    private boolean matches(WatchRule rule, ObjectView object) {
-        List<String> levels = List.of("NONE", "LOW", "ELEVATED", "HIGH");
-        if (levels.indexOf(object.getLevel()) < levels.indexOf(rule.getMinLevel())) {
-            return false;
-        }
-        if (rule.getKind() != null && !rule.getKind().equals(object.getKind())) {
-            return false;
-        }
-        return rule.getMaxMissDistanceKm() == null
-                || (object.getMissDistanceKm() != null && object.getMissDistanceKm() <= rule.getMaxMissDistanceKm());
+    public void recordTask(TaskStatusChanged event) {
+        TaskView task = tasks.findById(event.taskId()).orElseGet(TaskView::new);
+        task.setTaskId(event.taskId());
+        task.setObjectId(event.objectId());
+        task.setTargetName(event.targetName());
+        task.setStatus(event.status());
+        task.setTelescopeId(event.telescopeId());
+        task.setUpdatedAt(event.occurredAt());
+        tasks.save(task);
+    }
+
+    public void recordTelescope(TelescopeStatusChanged event) {
+        TelescopeView telescope = telescopes.findById(event.telescopeId()).orElseGet(TelescopeView::new);
+        telescope.setTelescopeId(event.telescopeId());
+        telescope.setMode(event.mode());
+        telescope.setTaskId(event.taskId());
+        telescope.setUpdatedAt(event.occurredAt());
+        telescopes.save(telescope);
     }
 }

@@ -15,6 +15,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
+import common.events.ObjectKind;
+import common.events.TaskStatus;
+import common.events.ThreatLevel;
+
 public class WatchControllerTest {
 
     WatchService service = mock(WatchService.class);
@@ -38,8 +42,8 @@ public class WatchControllerTest {
     @Test
     public void testObjects() {
         List<ObjectView> objects = List.of(new ObjectView());
-        when(service.objects("HIGH", "ASTEROID")).thenReturn(objects);
-        assertSame(objects, controller.objects("HIGH", "ASTEROID"));
+        when(service.objects(ThreatLevel.HIGH, ObjectKind.ASTEROID)).thenReturn(objects);
+        assertSame(objects, controller.objects(ThreatLevel.HIGH, ObjectKind.ASTEROID));
     }
 
     @Test
@@ -89,22 +93,15 @@ public class WatchControllerTest {
 
     @Test
     public void testTasks() {
-        List<TaskDto> tasks = List.of();
-        when(service.tasks("QUEUED")).thenReturn(tasks);
-        assertSame(tasks, controller.tasks("QUEUED"));
+        List<TaskView> tasks = List.of();
+        when(service.tasks(TaskStatus.QUEUED)).thenReturn(tasks);
+        assertSame(tasks, controller.tasks(TaskStatus.QUEUED));
     }
 
     @Test
     public void testTelescopes() {
-        List<TelescopeDto> telescopes = List.of();
+        List<TelescopeView> telescopes = List.of();
         when(service.telescopes()).thenReturn(telescopes);
         assertSame(telescopes, controller.telescopes());
-    }
-
-    @Test
-    public void testRecordAssessment() {
-        AssessmentDto dto = new AssessmentDto("1", "ASTEROID", "x", null, null, null, "LOW", "DefaultRule", "r");
-        assertEquals(HttpStatus.OK, controller.recordAssessment(dto).getStatusCode());
-        verify(service).recordAssessment(dto);
     }
 }

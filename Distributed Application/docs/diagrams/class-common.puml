@@ -1,0 +1,177 @@
+@startuml class-common
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+skinparam nodesep 50
+skinparam ranksep 60
+skinparam legendBackgroundColor #FFFFFF
+hide empty members
+set separator none
+title Shared library: event contracts and messaging classes
+
+package common.events {
+  interface Event {
+    +eventId() : UUID
+    +occurredAt() : Instant
+  }
+  enum ObjectKind {
+    ASTEROID
+    FIREBALL
+  }
+  enum ThreatLevel {
+    NONE
+    LOW
+    ELEVATED
+    HIGH
+    +isAtLeast(ThreatLevel other) : boolean
+  }
+  enum TaskStatus {
+    QUEUED
+    IN_PROGRESS
+    COMPLETED
+    FAILED
+  }
+  enum TelescopeMode {
+    PARKED
+    SLEWING
+    TRACKING
+    EXPOSING
+    FAULT
+  }
+  class PollRequested <<record>> {
+    UUID eventId
+    Instant occurredAt
+    UUID pollId
+    LocalDate from
+    LocalDate to
+    +{static} of(UUID pollId, LocalDate from, LocalDate to) : PollRequested
+  }
+  class ObjectDetected <<record>> {
+    UUID eventId
+    Instant occurredAt
+    String objectId
+    ObjectKind kind
+    String name
+    Instant approachTime
+    Double diameterMeters
+    Double missDistanceKm
+    Double velocityKps
+    boolean hazardous
+    Double impactEnergyKt
+    +{static} of(String objectId, ObjectKind kind, String name, Instant approachTime, Double diameterMeters, Double missDistanceKm, Double velocityKps, boolean hazardous, Double impactEnergyKt) : ObjectDetected
+  }
+  class ObjectAssessed <<record>> {
+    UUID eventId
+    Instant occurredAt
+    String objectId
+    ObjectKind kind
+    String name
+    Instant approachTime
+    Double diameterMeters
+    Double missDistanceKm
+    ThreatLevel level
+    String rule
+    String reason
+    +{static} of(String objectId, ObjectKind kind, String name, Instant approachTime, Double diameterMeters, Double missDistanceKm, ThreatLevel level, String rule, String reason) : ObjectAssessed
+  }
+  class ObservationRequested <<record>> {
+    UUID eventId
+    Instant occurredAt
+    String objectId
+    String targetName
+    String requestedBy
+    +{static} of(String objectId, String targetName, String requestedBy) : ObservationRequested
+  }
+  class ObservationTask <<record>> {
+    UUID eventId
+    Instant occurredAt
+    UUID taskId
+    String objectId
+    String targetName
+    int priority
+    int exposures
+    double exposureSeconds
+    +{static} of(UUID taskId, String objectId, String targetName, int priority, int exposures, double exposureSeconds) : ObservationTask
+  }
+  class ObservationStarted <<record>> {
+    UUID eventId
+    Instant occurredAt
+    UUID taskId
+    String telescopeId
+    +{static} of(UUID taskId, String telescopeId) : ObservationStarted
+  }
+  class ObservationCompleted <<record>> {
+    UUID eventId
+    Instant occurredAt
+    UUID taskId
+    String telescopeId
+    int exposuresTaken
+    boolean success
+    String message
+    +{static} of(UUID taskId, String telescopeId, int exposuresTaken, boolean success, String message) : ObservationCompleted
+  }
+  class TaskStatusChanged <<record>> {
+    UUID eventId
+    Instant occurredAt
+    UUID taskId
+    String objectId
+    String targetName
+    TaskStatus status
+    String telescopeId
+    +{static} of(UUID taskId, String objectId, String targetName, TaskStatus status, String telescopeId) : TaskStatusChanged
+  }
+  class TelescopeStatusChanged <<record>> {
+    UUID eventId
+    Instant occurredAt
+    String telescopeId
+    TelescopeMode mode
+    UUID taskId
+    +{static} of(String telescopeId, TelescopeMode mode, UUID taskId) : TelescopeStatusChanged
+  }
+}
+
+package common.messaging {
+  class Routing {
+    +{static} EXCHANGE = "neo.events"
+    +{static} DEAD_LETTER_EXCHANGE = "neo.dlx"
+    +{static} TASK_QUEUE = "telescope.tasks"
+    +{static} POLL_REQUESTED = "poll.requested"
+    +{static} OBJECT_DETECTED = "object.detected"
+    +{static} OBJECT_ASSESSED = "object.assessed"
+    +{static} OBSERVATION_REQUESTED = "observation.requested"
+    +{static} OBSERVATION_STARTED = "observation.started"
+    +{static} OBSERVATION_COMPLETED = "observation.completed"
+    +{static} TASK_STATUS = "task.status"
+    +{static} TELESCOPE_STATUS = "telescope.status"
+  }
+  class EventPublisher {
+    -RabbitTemplate rabbit
+    +publish(String routingKey, Event event)
+    +sendTask(ObservationTask task)
+  }
+  class MessagingConfig <<config>> {
+    +exchange() : TopicExchange
+    +deadLetterExchange() : DirectExchange
+    +deadLetterQueue() : Queue
+    +messageConverter() : MessageConverter
+    +{static} eventQueue(String name) : Queue
+  }
+}
+
+Event <|.. PollRequested
+Event <|.. ObjectDetected
+Event <|.. ObjectAssessed
+Event <|.. ObservationRequested
+Event <|.. ObservationTask
+Event <|.. ObservationStarted
+Event <|.. ObservationCompleted
+Event <|.. TaskStatusChanged
+Event <|.. TelescopeStatusChanged
+EventPublisher ..> Routing
+EventPublisher ..> Event
+MessagingConfig ..> Routing
+
+note bottom of Routing
+Every event record also has a static of(...)
+that fills eventId and occurredAt.
+end note
+@enduml

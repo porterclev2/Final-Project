@@ -2,7 +2,10 @@ package watch;
 
 import java.time.Instant;
 
+import common.events.ThreatLevel;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.Id;
 
@@ -16,7 +19,8 @@ public class Alert {
     private String owner;
     private String objectId;
     private String objectName;
-    private String level;
+    @Enumerated(EnumType.STRING)
+    private ThreatLevel level;
     private Instant createdAt;
 
     public Long getId() {
@@ -59,11 +63,11 @@ public class Alert {
         this.objectName = objectName;
     }
 
-    public String getLevel() {
+    public ThreatLevel getLevel() {
         return level;
     }
 
-    public void setLevel(String level) {
+    public void setLevel(ThreatLevel level) {
         this.level = level;
     }
 

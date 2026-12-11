@@ -2,10 +2,10 @@ package tasking;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -19,46 +19,60 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.springframework.amqp.core.Message;
-import org.springframework.amqp.core.MessagePostProcessor;
-import org.springframework.amqp.core.MessageProperties;
-import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.mockito.InOrder;
+
+import common.events.ObjectAssessed;
+import common.events.ObjectKind;
+import common.events.ObservationCompleted;
+import common.events.ObservationRequested;
+import common.events.ObservationStarted;
+import common.events.ObservationTask;
+import common.events.TaskStatus;
+import common.events.TaskStatusChanged;
+import common.events.ThreatLevel;
+import common.messaging.EventPublisher;
+import common.messaging.Routing;
 
 public class TaskingServiceTest {
 
     TaskRepository repository = mock(TaskRepository.class);
-    RabbitTemplate rabbit = mock(RabbitTemplate.class);
-    TaskingService service = new TaskingService(repository, rabbit);
+    EventPublisher publisher = mock(EventPublisher.class);
+    TaskingService service = new TaskingService(repository, publisher);
 
-    static AssessmentDto assessment(String kind, String level) {
-        return new AssessmentDto("3901001", kind, "(2026 XA1)", Instant.EPOCH, 97.25, 312455.1, level, "rule", "reason");
+    static ObjectAssessed assessed(ObjectKind kind, ThreatLevel level) {
+        return ObjectAssessed.of("3901001", kind, "(2026 XA1)", Instant.EPOCH, 97.25, 312455.1, level, "rule", "reason");
     }
 
-    static TaskRecord task(String status) {
+    static TaskRecord task(TaskStatus status) {
         TaskRecord task = new TaskRecord();
         task.setTaskId(UUID.fromString("00000000-0000-0000-0000-000000000001"));
         task.setObjectId("3901001");
+        task.setTargetName("(2026 XA1)");
         task.setStatus(status);
-        task.setCreatedAt(Instant.parse("2026-12-10T00:00:00Z"));
         return task;
     }
 
-    List<TaskMessage> sentTasks(int count) {
-        ArgumentCaptor<Object> message = ArgumentCaptor.forClass(Object.class);
-        verify(rabbit, times(count)).convertAndSend(eq("telescope.tasks"), message.capture(), any(MessagePostProcessor.class));
-        return message.getAllValues().stream().map(TaskMessage.class::cast).toList();
+    List<ObservationTask> sentTasks(int count) {
+        ArgumentCaptor<ObservationTask> captor = ArgumentCaptor.forClass(ObservationTask.class);
+        verify(publisher, times(count)).sendTask(captor.capture());
+        return captor.getAllValues();
+    }
+
+    List<TaskStatusChanged> statuses(int count) {
+        ArgumentCaptor<TaskStatusChanged> captor = ArgumentCaptor.forClass(TaskStatusChanged.class);
+        verify(publisher, times(count)).publish(eq(Routing.TASK_STATUS), captor.capture());
+        return captor.getAllValues();
     }
 
     @Test
     public void testConstructor() {
-        assertNotNull(new TaskingService(repository, rabbit));
+        assertNotNull(new TaskingService(repository, publisher));
     }
 
     @Test
     public void testHighAsteroidGetsThreeTasks() {
-        service.planFor(assessment("ASTEROID", "HIGH"));
-        List<TaskMessage> tasks = sentTasks(3);
-        for (TaskMessage task : tasks) {
+        service.onAssessed(assessed(ObjectKind.ASTEROID, ThreatLevel.HIGH));
+        for (ObservationTask task : sentTasks(3)) {
             assertEquals("3901001", task.objectId());
             assertEquals("(2026 XA1)", task.targetName());
             assertEquals(9, task.priority());
@@ -66,12 +80,13 @@ public class TaskingServiceTest {
             assertEquals(20.0, task.exposureSeconds());
         }
         verify(repository, times(3)).save(any(TaskRecord.class));
+        statuses(3).forEach(status -> assertEquals(TaskStatus.QUEUED, status.status()));
     }
 
     @Test
     public void testElevatedAsteroidGetsOneTask() {
-        service.planFor(assessment("ASTEROID", "ELEVATED"));
-        TaskMessage task = sentTasks(1).get(0);
+        service.onAssessed(assessed(ObjectKind.ASTEROID, ThreatLevel.ELEVATED));
+        ObservationTask task = sentTasks(1).get(0);
         assertEquals(5, task.priority());
         assertEquals(3, task.exposures());
         assertEquals(30.0, task.exposureSeconds());
@@ -79,14 +94,14 @@ public class TaskingServiceTest {
 
     @Test
     public void testLowAndNoneGetNoTasks() {
-        service.planFor(assessment("ASTEROID", "LOW"));
-        service.planFor(assessment("ASTEROID", "NONE"));
+        service.onAssessed(assessed(ObjectKind.ASTEROID, ThreatLevel.LOW));
+        service.onAssessed(assessed(ObjectKind.ASTEROID, ThreatLevel.NONE));
         sentTasks(0);
     }
 
     @Test
     public void testFireballGetsNoTasks() {
-        service.planFor(assessment("FIREBALL", "ELEVATED"));
+        service.onAssessed(assessed(ObjectKind.FIREBALL, ThreatLevel.ELEVATED));
         sentTasks(0);
         verify(repository, never()).save(any());
     }
@@ -94,121 +109,99 @@ public class TaskingServiceTest {
     @Test
     public void testAlreadyPlannedObjectGetsNoTasks() {
         when(repository.existsByObjectId("3901001")).thenReturn(true);
-        service.planFor(assessment("ASTEROID", "HIGH"));
+        service.onAssessed(assessed(ObjectKind.ASTEROID, ThreatLevel.HIGH));
         sentTasks(0);
     }
 
     @Test
-    public void testRequestObservation() {
-        service.requestObservation("3901005", "(2026 XE3)");
-        TaskMessage task = sentTasks(1).get(0);
+    public void testOnRequested() {
+        service.onRequested(ObservationRequested.of("3901005", "(2026 XE3)", "analyst"));
+        ObservationTask task = sentTasks(1).get(0);
         assertEquals("3901005", task.objectId());
+        assertEquals("(2026 XE3)", task.targetName());
         assertEquals(5, task.priority());
     }
 
     @Test
-    public void testDispatchSavesQueuedTaskAndSetsPriority() {
-        service.requestObservation("3901005", "(2026 XE3)");
+    public void testDispatchSavesSendsThenPublishesQueued() {
+        service.onRequested(ObservationRequested.of("3901005", "(2026 XE3)", "analyst"));
         ArgumentCaptor<TaskRecord> saved = ArgumentCaptor.forClass(TaskRecord.class);
-        verify(repository).save(saved.capture());
+        InOrder order = inOrder(repository, publisher);
+        order.verify(repository).save(saved.capture());
+        order.verify(publisher).sendTask(any());
+        order.verify(publisher).publish(eq(Routing.TASK_STATUS), any());
         TaskRecord record = saved.getValue();
-        assertEquals("QUEUED", record.getStatus());
-        assertEquals("(2026 XE3)", record.getTargetName());
+        assertEquals(TaskStatus.QUEUED, record.getStatus());
         assertEquals(3, record.getExposures());
-        assertEquals(30.0, record.getExposureSeconds());
         assertNotNull(record.getCreatedAt());
         assertEquals(record.getCreatedAt(), record.getUpdatedAt());
-
-        ArgumentCaptor<Object> message = ArgumentCaptor.forClass(Object.class);
-        ArgumentCaptor<MessagePostProcessor> processor = ArgumentCaptor.forClass(MessagePostProcessor.class);
-        verify(rabbit).convertAndSend(anyString(), message.capture(), processor.capture());
-        assertEquals(record.getTaskId(), ((TaskMessage) message.getValue()).taskId());
-        Message amqp = processor.getValue().postProcessMessage(new Message(new byte[0], new MessageProperties()));
-        assertEquals(5, amqp.getMessageProperties().getPriority());
+        assertEquals(record.getTaskId(), sentTasks(1).get(0).taskId());
+        TaskStatusChanged status = statuses(1).get(0);
+        assertEquals(record.getTaskId(), status.taskId());
+        assertEquals("3901005", status.objectId());
+        assertEquals("(2026 XE3)", status.targetName());
+        assertNull(status.telescopeId());
     }
 
     @Test
-    public void testOnResultSuccessCompletesTask() {
-        TaskRecord task = task("IN_PROGRESS");
+    public void testOnStartedMarksInProgress() {
+        TaskRecord task = task(TaskStatus.QUEUED);
         when(repository.findById(task.getTaskId())).thenReturn(Optional.of(task));
-        service.onResult(new ObservationResultDto(task.getTaskId(), "scope-2", 5, true, "done"));
-        assertEquals("COMPLETED", task.getStatus());
+        service.onStarted(ObservationStarted.of(task.getTaskId(), "scope-2"));
+        assertEquals(TaskStatus.IN_PROGRESS, task.getStatus());
+        assertEquals("scope-2", task.getTelescopeId());
+        assertNotNull(task.getUpdatedAt());
+        verify(repository).save(task);
+        TaskStatusChanged status = statuses(1).get(0);
+        assertEquals(TaskStatus.IN_PROGRESS, status.status());
+        assertEquals("scope-2", status.telescopeId());
+    }
+
+    @Test
+    public void testOnStartedKeepsFinishedTask() {
+        TaskRecord done = task(TaskStatus.COMPLETED);
+        when(repository.findById(done.getTaskId())).thenReturn(Optional.of(done));
+        service.onStarted(ObservationStarted.of(done.getTaskId(), "scope-1"));
+        assertEquals(TaskStatus.COMPLETED, done.getStatus());
+        done.setStatus(TaskStatus.FAILED);
+        service.onStarted(ObservationStarted.of(done.getTaskId(), "scope-1"));
+        assertEquals(TaskStatus.FAILED, done.getStatus());
+        verify(repository, never()).save(any());
+        statuses(0);
+    }
+
+    @Test
+    public void testOnStartedForUnknownTaskIsIgnored() {
+        service.onStarted(ObservationStarted.of(UUID.randomUUID(), "scope-1"));
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    public void testOnCompletedSuccess() {
+        TaskRecord task = task(TaskStatus.IN_PROGRESS);
+        when(repository.findById(task.getTaskId())).thenReturn(Optional.of(task));
+        service.onCompleted(ObservationCompleted.of(task.getTaskId(), "scope-2", 5, true, "done"));
+        assertEquals(TaskStatus.COMPLETED, task.getStatus());
         assertEquals("scope-2", task.getTelescopeId());
         assertEquals(5, task.getExposuresTaken());
         assertNotNull(task.getUpdatedAt());
         verify(repository).save(task);
+        assertEquals(TaskStatus.COMPLETED, statuses(1).get(0).status());
     }
 
     @Test
-    public void testOnResultFailureFailsTask() {
-        TaskRecord task = task("IN_PROGRESS");
+    public void testOnCompletedFailure() {
+        TaskRecord task = task(TaskStatus.IN_PROGRESS);
         when(repository.findById(task.getTaskId())).thenReturn(Optional.of(task));
-        service.onResult(new ObservationResultDto(task.getTaskId(), "scope-1", 1, false, "fault"));
-        assertEquals("FAILED", task.getStatus());
+        service.onCompleted(ObservationCompleted.of(task.getTaskId(), "scope-1", 1, false, "fault"));
+        assertEquals(TaskStatus.FAILED, task.getStatus());
+        assertEquals(TaskStatus.FAILED, statuses(1).get(0).status());
     }
 
     @Test
-    public void testOnResultForUnknownTaskIsIgnored() {
-        service.onResult(new ObservationResultDto(UUID.randomUUID(), "scope-1", 1, true, "done"));
+    public void testOnCompletedForUnknownTaskIsIgnored() {
+        service.onCompleted(ObservationCompleted.of(UUID.randomUUID(), "scope-1", 1, true, "done"));
         verify(repository, never()).save(any());
-    }
-
-    @Test
-    public void testUpdateTelescopeStoresStatus() {
-        TelescopeStatusDto status = new TelescopeStatusDto("scope-1", "PARKED", null, Instant.EPOCH);
-        service.updateTelescope(status);
-        assertEquals(List.of(status), List.copyOf(service.telescopes()));
-        verify(repository, never()).findById(any());
-    }
-
-    @Test
-    public void testUpdateTelescopeMarksTaskInProgress() {
-        TaskRecord task = task("QUEUED");
-        when(repository.findById(task.getTaskId())).thenReturn(Optional.of(task));
-        service.updateTelescope(new TelescopeStatusDto("scope-1", "SLEWING", task.getTaskId(), Instant.EPOCH));
-        assertEquals("IN_PROGRESS", task.getStatus());
-        assertEquals("scope-1", task.getTelescopeId());
-        verify(repository).save(task);
-    }
-
-    @Test
-    public void testUpdateTelescopeKeepsFinishedTask() {
-        TaskRecord task = task("COMPLETED");
-        when(repository.findById(task.getTaskId())).thenReturn(Optional.of(task));
-        service.updateTelescope(new TelescopeStatusDto("scope-1", "TRACKING", task.getTaskId(), Instant.EPOCH));
-        assertEquals("COMPLETED", task.getStatus());
-        TaskRecord failed = task("FAILED");
-        when(repository.findById(failed.getTaskId())).thenReturn(Optional.of(failed));
-        service.updateTelescope(new TelescopeStatusDto("scope-1", "TRACKING", failed.getTaskId(), Instant.EPOCH));
-        assertEquals("FAILED", failed.getStatus());
-        verify(repository, never()).save(any());
-    }
-
-    @Test
-    public void testTasksFiltersAndSorts() {
-        TaskRecord later = task("COMPLETED");
-        later.setTaskId(UUID.randomUUID());
-        later.setCreatedAt(Instant.parse("2026-12-10T01:00:00Z"));
-        TaskRecord earlier = task("QUEUED");
-        TaskRecord other = task("QUEUED");
-        other.setTaskId(UUID.randomUUID());
-        other.setObjectId("3901002");
-        other.setCreatedAt(Instant.parse("2026-12-10T02:00:00Z"));
-        when(repository.findAll()).thenReturn(List.of(later, other, earlier));
-        assertEquals(List.of(earlier, later, other), service.tasks(null, null));
-        assertEquals(List.of(earlier, other), service.tasks("QUEUED", null));
-        assertEquals(List.of(earlier, later), service.tasks(null, "3901001"));
-        assertTrue(service.tasks("FAILED", null).isEmpty());
-    }
-
-    @Test
-    public void testTelescopesSortedById() {
-        TelescopeStatusDto two = new TelescopeStatusDto("scope-2", "PARKED", null, Instant.EPOCH);
-        TelescopeStatusDto one = new TelescopeStatusDto("scope-1", "EXPOSING", UUID.randomUUID(), Instant.EPOCH);
-        service.updateTelescope(two);
-        service.updateTelescope(new TelescopeStatusDto("scope-1", "PARKED", null, Instant.EPOCH));
-        when(repository.findById(one.taskId())).thenReturn(Optional.empty());
-        service.updateTelescope(one);
-        assertEquals(List.of(one, two), List.copyOf(service.telescopes()));
+        statuses(0);
     }
 }

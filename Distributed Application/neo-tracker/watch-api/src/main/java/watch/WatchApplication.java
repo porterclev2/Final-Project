@@ -3,7 +3,7 @@ package watch;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
-@SpringBootApplication
+@SpringBootApplication(scanBasePackages = {"watch", "common.messaging"})
 public class WatchApplication {
 
     public static void main(String[] args) {

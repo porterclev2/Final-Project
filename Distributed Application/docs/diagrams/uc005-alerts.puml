@@ -5,20 +5,24 @@ title UC-005 Review Watchlist Alerts
 autonumber
 
 actor Analyst
-participant AssessmentService as AS
+queue "RabbitMQ\nneo.events" as MQ
+participant ObjectAssessedListener as OH
 participant WatchController as WC
 participant WatchService as WS
 participant ObjectViewRepository as OVR
+participant WatchRule as WR
 participant WatchRuleRepository as WRR
 participant AlertRepository as AR
 
 == An assessment arrives ==
-AS -> WC : POST /internal/assessments AssessmentDto
-WC -> WS : recordAssessment(dto)
+MQ -> OH : ObjectAssessed
+OH -> OH : skip if eventId was processed
+OH -> WS : recordAssessment(event)
 WS -> OVR : save(ObjectView)
 WS -> WRR : findAll()
 loop each WatchRule
-  WS -> WS : matches(rule, object): index of level in\nNONE, LOW, ELEVATED, HIGH >= minLevel,\nkind and miss distance
+  WS -> WR : matches(object)
+  WR -> WR : level.isAtLeast(minLevel),\nkind and miss distance
   opt matches
     WS -> AR : existsByRuleIdAndObjectId(ruleId, objectId)
     opt no alert yet

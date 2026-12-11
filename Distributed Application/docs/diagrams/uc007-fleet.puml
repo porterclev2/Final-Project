@@ -7,33 +7,36 @@ autonumber
 actor Analyst
 participant WatchController as WC
 participant WatchService as WS
-participant TaskingController as TC
-participant TaskingService as TS
 participant TelescopeWorker as TW
+participant TaskingService as TS
+queue "RabbitMQ\nneo.events" as MQ
+participant TelescopeStatusListener as TH
+participant TaskStatusListener as KH
+participant TelescopeViewRepository as TLR
+participant TaskViewRepository as TVR
 
-== Telescopes report their status ==
-TW -> TC : announce() when the telescope starts:\nPOST /telescopes/{id}/status PARKED
-TW -> TC : POST /telescopes/{id}/status {status, taskId}
-TC -> TS : updateTelescope(status)
-TS -> TS : telescopes.put(id, status);\ntask IN_PROGRESS if a task is set
+== Status events build the read model ==
+TW -> MQ : announce() when the telescope starts:\npublishes telescope.status PARKED
+TW -> MQ : setMode(mode) publishes telescope.status\nTelescopeStatusChanged
+MQ -> TH : TelescopeStatusChanged
+TH -> TH : skip if eventId was processed
+TH -> WS : recordTelescope(event)
+WS -> TLR : save(TelescopeView)
+TS -> MQ : publish task.status TaskStatusChanged
+MQ -> KH : TaskStatusChanged
+KH -> KH : skip if eventId was processed
+KH -> WS : recordTask(event)
+WS -> TVR : save(TaskView)
 
 == Analyst checks the fleet ==
 Analyst -> WC : GET /api/telescopes
 WC -> WS : telescopes()
-WS -> TC : GET /telescopes
-TC -> TS : telescopes()
-TC --> WS : List<TelescopeDto>
+WS -> TLR : findAll()
 WC --> Analyst : 200 OK [telescopes]
 
 Analyst -> WC : GET /api/tasks?status=IN_PROGRESS
 WC -> WS : tasks(status)
-WS -> TC : GET /tasks?status=IN_PROGRESS
-TC -> TS : tasks(status, null)
-TC --> WS : List<TaskDto>
+WS -> TVR : findByStatus(status)
 WC --> Analyst : 200 OK [tasks]
-
-alt tasking-service is down
-  WS --> WC : RestClientException
-  WC --> Analyst : 502 Bad Gateway
-end
+note over WS : Answers from watch-api's own database,\neven while tasking-service is down
 @enduml

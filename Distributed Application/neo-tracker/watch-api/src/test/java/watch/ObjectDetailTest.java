@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 public class ObjectDetailTest {
 
     ObjectView object = new ObjectView();
-    List<TaskDto> tasks = List.of();
+    List<TaskView> tasks = List.of();
     ObjectDetail dto = new ObjectDetail(object, tasks);
 
     @Test

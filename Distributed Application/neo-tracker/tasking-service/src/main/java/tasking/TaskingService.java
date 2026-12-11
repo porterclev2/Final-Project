@@ -1,86 +1,73 @@
 package tasking;
 
 import java.time.Instant;
-import java.util.Collection;
-import java.util.Comparator;
-import java.util.List;
-import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 
-import org.springframework.amqp.rabbit.annotation.RabbitListener;
-import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.stereotype.Service;
+
+import common.events.ObjectAssessed;
+import common.events.ObjectKind;
+import common.events.ObservationCompleted;
+import common.events.ObservationRequested;
+import common.events.ObservationStarted;
+import common.events.TaskStatus;
+import common.events.TaskStatusChanged;
+import common.messaging.EventPublisher;
+import common.messaging.Routing;
 
 @Service
 public class TaskingService {
 
     private final TaskRepository repository;
-    private final RabbitTemplate rabbit;
-    private final Map<String, TelescopeStatusDto> telescopes = new ConcurrentHashMap<>();
+    private final EventPublisher publisher;
 
-    public TaskingService(TaskRepository repository, RabbitTemplate rabbit) {
+    public TaskingService(TaskRepository repository, EventPublisher publisher) {
         this.repository = repository;
-        this.rabbit = rabbit;
+        this.publisher = publisher;
     }
 
-    public synchronized void planFor(AssessmentDto dto) {
-        if (repository.existsByObjectId(dto.objectId()) || "FIREBALL".equals(dto.kind())) {
+    public synchronized void onAssessed(ObjectAssessed event) {
+        if (repository.existsByObjectId(event.objectId()) || event.kind() == ObjectKind.FIREBALL) {
             return;
         }
-        switch (dto.level()) {
-            case "HIGH" -> {
+        switch (event.level()) {
+            case HIGH -> {
                 for (int i = 0; i < 3; i++) {
-                    dispatch(dto.objectId(), dto.name(), 9, 5, 20.0);
+                    dispatch(event.objectId(), event.name(), 9, 5, 20.0);
                 }
             }
-            case "ELEVATED" -> dispatch(dto.objectId(), dto.name(), 5, 3, 30.0);
+            case ELEVATED -> dispatch(event.objectId(), event.name(), 5, 3, 30.0);
             default -> {
             }
         }
     }
 
-    public void requestObservation(String objectId, String targetName) {
-        dispatch(objectId, targetName, 5, 3, 30.0);
+    public synchronized void onRequested(ObservationRequested event) {
+        dispatch(event.objectId(), event.targetName(), 5, 3, 30.0);
     }
 
-    @RabbitListener(queues = "telescope.results")
-    public synchronized void onResult(ObservationResultDto result) {
-        repository.findById(result.taskId()).ifPresent(task -> {
-            task.setStatus(result.success() ? "COMPLETED" : "FAILED");
-            task.setTelescopeId(result.telescopeId());
-            task.setExposuresTaken(result.exposuresTaken());
-            task.setUpdatedAt(Instant.now());
-            repository.save(task);
-        });
-    }
-
-    public synchronized void updateTelescope(TelescopeStatusDto status) {
-        telescopes.put(status.telescopeId(), status);
-        if (status.taskId() == null) {
-            return;
-        }
-        repository.findById(status.taskId()).ifPresent(task -> {
-            if (task.getStatus().equals("COMPLETED") || task.getStatus().equals("FAILED")) {
+    public synchronized void onStarted(ObservationStarted event) {
+        repository.findById(event.taskId()).ifPresent(task -> {
+            if (task.getStatus() == TaskStatus.COMPLETED || task.getStatus() == TaskStatus.FAILED) {
                 return;
             }
-            task.setStatus("IN_PROGRESS");
-            task.setTelescopeId(status.telescopeId());
+            task.setStatus(TaskStatus.IN_PROGRESS);
+            task.setTelescopeId(event.telescopeId());
             task.setUpdatedAt(Instant.now());
             repository.save(task);
+            publishStatus(task);
         });
     }
 
-    public List<TaskRecord> tasks(String status, String objectId) {
-        return repository.findAll().stream()
-                .filter(task -> status == null || task.getStatus().equals(status))
-                .filter(task -> objectId == null || task.getObjectId().equals(objectId))
-                .sorted(Comparator.comparing(TaskRecord::getCreatedAt))
-                .toList();
-    }
-
-    public Collection<TelescopeStatusDto> telescopes() {
-        return telescopes.values().stream().sorted(Comparator.comparing(TelescopeStatusDto::telescopeId)).toList();
+    public synchronized void onCompleted(ObservationCompleted event) {
+        repository.findById(event.taskId()).ifPresent(task -> {
+            task.setStatus(event.success() ? TaskStatus.COMPLETED : TaskStatus.FAILED);
+            task.setTelescopeId(event.telescopeId());
+            task.setExposuresTaken(event.exposuresTaken());
+            task.setUpdatedAt(Instant.now());
+            repository.save(task);
+            publishStatus(task);
+        });
     }
 
     private void dispatch(String objectId, String targetName, int priority, int exposures, double exposureSeconds) {
@@ -91,14 +78,17 @@ public class TaskingService {
         task.setPriority(priority);
         task.setExposures(exposures);
         task.setExposureSeconds(exposureSeconds);
-        task.setStatus("QUEUED");
-        task.setCreatedAt(Instant.now());
-        task.setUpdatedAt(task.getCreatedAt());
+        task.setStatus(TaskStatus.QUEUED);
+        Instant now = Instant.now();
+        task.setCreatedAt(now);
+        task.setUpdatedAt(now);
         repository.save(task);
-        rabbit.convertAndSend("telescope.tasks",
-                new TaskMessage(task.getTaskId(), objectId, targetName, priority, exposures, exposureSeconds), message -> {
-                    message.getMessageProperties().setPriority(priority);
-                    return message;
-                });
+        publisher.sendTask(task.toTask());
+        publishStatus(task);
+    }
+
+    private void publishStatus(TaskRecord task) {
+        publisher.publish(Routing.TASK_STATUS, TaskStatusChanged.of(task.getTaskId(), task.getObjectId(), task.getTargetName(),
+                task.getStatus(), task.getTelescopeId()));
     }
 }

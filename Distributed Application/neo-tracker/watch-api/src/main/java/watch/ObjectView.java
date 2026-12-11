@@ -2,7 +2,11 @@ package watch;
 
 import java.time.Instant;
 
+import common.events.ObjectKind;
+import common.events.ThreatLevel;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 
 @Entity
@@ -10,12 +14,14 @@ public class ObjectView {
 
     @Id
     private String objectId;
-    private String kind;
+    @Enumerated(EnumType.STRING)
+    private ObjectKind kind;
     private String name;
     private Instant approachTime;
     private Double diameterMeters;
     private Double missDistanceKm;
-    private String level;
+    @Enumerated(EnumType.STRING)
+    private ThreatLevel level;
     private String rule;
     private String reason;
     private Instant updatedAt;
@@ -28,11 +34,11 @@ public class ObjectView {
         this.objectId = objectId;
     }
 
-    public String getKind() {
+    public ObjectKind getKind() {
         return kind;
     }
 
-    public void setKind(String kind) {
+    public void setKind(ObjectKind kind) {
         this.kind = kind;
     }
 
@@ -68,11 +74,11 @@ public class ObjectView {
         this.missDistanceKm = missDistanceKm;
     }
 
-    public String getLevel() {
+    public ThreatLevel getLevel() {
         return level;
     }
 
-    public void setLevel(String level) {
+    public void setLevel(ThreatLevel level) {
         this.level = level;
     }
 

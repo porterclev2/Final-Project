@@ -5,15 +5,17 @@ title UC-003 Browse Threat Assessments
 autonumber
 
 actor Analyst
-participant AssessmentService as AS
+queue "RabbitMQ\nneo.events" as MQ
+participant ObjectAssessedListener as OH
 participant WatchController as WC
 participant WatchService as WS
 participant ObjectViewRepository as OVR
-participant TaskingController as TC
+participant TaskViewRepository as TVR
 
 == An assessment arrives ==
-AS -> WC : POST /internal/assessments AssessmentDto
-WC -> WS : recordAssessment(dto)
+MQ -> OH : ObjectAssessed
+OH -> OH : skip if eventId was processed
+OH -> WS : recordAssessment(event)
 WS -> OVR : save(ObjectView)
 
 == Browse ==
@@ -28,9 +30,8 @@ Analyst -> WC : GET /api/objects/{id}
 WC -> WS : object(id)
 WS -> OVR : findById(id)
 alt found
-  WS -> TC : GET /tasks?objectId={id}
-  TC --> WS : List<TaskDto>
-  note right : If tasking-service is down,\nthe request fails with 502
+  WS -> TVR : findByObjectId(id)
+  TVR --> WS : List<TaskView>
   WS --> WC : ObjectDetail
   WC --> Analyst : 200 OK ObjectDetail (level, rule, reason, tasks)
 else unknown id

@@ -1,22 +1,20 @@
 import org.junit.platform.suite.api.SelectClasses;
 import org.junit.platform.suite.api.Suite;
 
-import tasking.AssessmentDtoTest;
-import tasking.ObservationRequestDtoTest;
-import tasking.ObservationResultDtoTest;
 import tasking.RabbitConfigTest;
-import tasking.TaskMessageTest;
 import tasking.TaskRecordTest;
 import tasking.TaskRepositoryTest;
 import tasking.TaskingApplicationTest;
-import tasking.TaskingControllerTest;
 import tasking.TaskingServiceTest;
-import tasking.TelescopeStatusDtoTest;
+import tasking.messaging.ObjectAssessedListenerTest;
+import tasking.messaging.ObservationCompletedListenerTest;
+import tasking.messaging.ObservationRequestedListenerTest;
+import tasking.messaging.ObservationStartedListenerTest;
 
 @Suite
-@SelectClasses({TaskingApplicationTest.class, TaskingControllerTest.class, TaskingServiceTest.class, TaskRecordTest.class,
-        TaskRepositoryTest.class, RabbitConfigTest.class, AssessmentDtoTest.class, ObservationRequestDtoTest.class,
-        TaskMessageTest.class, ObservationResultDtoTest.class, TelescopeStatusDtoTest.class})
+@SelectClasses({TaskingApplicationTest.class, TaskingServiceTest.class, TaskRecordTest.class, TaskRepositoryTest.class,
+        RabbitConfigTest.class, ObjectAssessedListenerTest.class, ObservationRequestedListenerTest.class,
+        ObservationStartedListenerTest.class, ObservationCompletedListenerTest.class})
 public class CompleteUnitTest {
 
 }

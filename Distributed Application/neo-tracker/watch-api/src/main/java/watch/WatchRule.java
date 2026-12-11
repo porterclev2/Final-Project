@@ -1,6 +1,10 @@
 package watch;
 
+import common.events.ObjectKind;
+import common.events.ThreatLevel;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.Id;
 
@@ -11,8 +15,10 @@ public class WatchRule {
     @GeneratedValue
     private Long id;
     private String owner;
-    private String minLevel;
-    private String kind;
+    @Enumerated(EnumType.STRING)
+    private ThreatLevel minLevel;
+    @Enumerated(EnumType.STRING)
+    private ObjectKind kind;
     private Double maxMissDistanceKm;
 
     public Long getId() {
@@ -31,19 +37,19 @@ public class WatchRule {
         this.owner = owner;
     }
 
-    public String getMinLevel() {
+    public ThreatLevel getMinLevel() {
         return minLevel;
     }
 
-    public void setMinLevel(String minLevel) {
+    public void setMinLevel(ThreatLevel minLevel) {
         this.minLevel = minLevel;
     }
 
-    public String getKind() {
+    public ObjectKind getKind() {
         return kind;
     }
 
-    public void setKind(String kind) {
+    public void setKind(ObjectKind kind) {
         this.kind = kind;
     }
 
@@ -53,5 +59,15 @@ public class WatchRule {
 
     public void setMaxMissDistanceKm(Double maxMissDistanceKm) {
         this.maxMissDistanceKm = maxMissDistanceKm;
+    }
+
+    public boolean matches(ObjectView object) {
+        if (!object.getLevel().isAtLeast(minLevel)) {
+            return false;
+        }
+        if (kind != null && kind != object.getKind()) {
+            return false;
+        }
+        return maxMissDistanceKm == null || (object.getMissDistanceKm() != null && object.getMissDistanceKm() <= maxMissDistanceKm);
     }
 }

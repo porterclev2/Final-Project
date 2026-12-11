@@ -1,22 +1,26 @@
 package telescope;
 
-import java.time.Instant;
 import java.util.Random;
 import java.util.UUID;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.amqp.AmqpException;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
-import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.amqp.support.AmqpHeaders;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
-import org.springframework.boot.web.client.RestTemplateBuilder;
 import org.springframework.context.event.EventListener;
 import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.stereotype.Component;
-import org.springframework.web.client.RestClientException;
-import org.springframework.web.client.RestTemplate;
+
+import common.events.ObservationCompleted;
+import common.events.ObservationStarted;
+import common.events.ObservationTask;
+import common.events.TelescopeMode;
+import common.events.TelescopeStatusChanged;
+import common.messaging.EventPublisher;
+import common.messaging.Routing;
 
 @Component
 public class TelescopeWorker {
@@ -24,25 +28,21 @@ public class TelescopeWorker {
     private static final Logger log = LoggerFactory.getLogger(TelescopeWorker.class);
 
     private final String telescopeId;
-    private final RabbitTemplate rabbit;
-    private final RestTemplate rest;
-    private final String taskingUrl;
+    private final EventPublisher publisher;
     private final double timeScale;
     private final double faultRate;
     private final double recoverySeconds;
     private final Random random = new Random();
-    private String status = "PARKED";
+    private TelescopeMode mode = TelescopeMode.PARKED;
     private UUID currentTask;
     private double azimuth;
     private double altitude;
 
-    public TelescopeWorker(RabbitTemplate rabbit, RestTemplateBuilder builder, @Value("${telescope.id}") String telescopeId,
-            @Value("${telescope.tasking-url}") String taskingUrl, @Value("${telescope.time-scale}") double timeScale,
-            @Value("${telescope.fault-rate}") double faultRate, @Value("${telescope.recovery-seconds}") double recoverySeconds) {
-        this.rabbit = rabbit;
-        this.rest = builder.build();
+    public TelescopeWorker(EventPublisher publisher, @Value("${telescope.id}") String telescopeId,
+            @Value("${telescope.time-scale}") double timeScale, @Value("${telescope.fault-rate}") double faultRate,
+            @Value("${telescope.recovery-seconds}") double recoverySeconds) {
+        this.publisher = publisher;
         this.telescopeId = telescopeId;
-        this.taskingUrl = taskingUrl;
         this.timeScale = timeScale;
         this.faultRate = faultRate;
         this.recoverySeconds = recoverySeconds;
@@ -50,54 +50,54 @@ public class TelescopeWorker {
 
     @EventListener(ApplicationReadyEvent.class)
     public void announce() {
-        setStatus(status, null);
+        setMode(mode, null);
     }
 
-    @RabbitListener(queues = "telescope.tasks")
-    public void onTask(TaskMessage task, @Header(name = AmqpHeaders.REDELIVERED, required = false) boolean redelivered) {
+    @RabbitListener(queues = Routing.TASK_QUEUE)
+    public void onTask(ObservationTask task, @Header(name = AmqpHeaders.REDELIVERED, required = false) boolean redelivered) {
         currentTask = task.taskId();
         int taken = 0;
+        publisher.publish(Routing.OBSERVATION_STARTED, ObservationStarted.of(task.taskId(), telescopeId));
         try {
-            setStatus("SLEWING", currentTask);
+            setMode(TelescopeMode.SLEWING, currentTask);
             slewTo(task.targetName());
-            setStatus("TRACKING", currentTask);
+            setMode(TelescopeMode.TRACKING, currentTask);
             for (int i = 0; i < task.exposures(); i++) {
-                if (status.equals("FAULT")) {
+                if (mode == TelescopeMode.FAULT) {
                     throw new IllegalStateException("Cannot expose while in FAULT");
                 }
                 if (random.nextDouble() < faultRate) {
                     throw new IllegalStateException("Fault during exposure " + (i + 1));
                 }
-                setStatus("EXPOSING", currentTask);
+                setMode(TelescopeMode.EXPOSING, currentTask);
                 pause(task.exposureSeconds());
                 taken++;
-                setStatus("TRACKING", currentTask);
+                setMode(TelescopeMode.TRACKING, currentTask);
             }
-            setStatus("PARKED", null);
-            rabbit.convertAndSend("telescope.results",
-                    new ObservationResultDto(task.taskId(), telescopeId, taken, true, "Took " + taken + " exposures"));
+            setMode(TelescopeMode.PARKED, null);
+            publisher.publish(Routing.OBSERVATION_COMPLETED,
+                    ObservationCompleted.of(task.taskId(), telescopeId, taken, true, "Took " + taken + " exposures"));
         } catch (IllegalStateException e) {
             log.warn("{} faulted on task {}: {}", telescopeId, task.taskId(), e.getMessage());
-            setStatus("FAULT", currentTask);
+            setMode(TelescopeMode.FAULT, currentTask);
             pause(recoverySeconds);
-            setStatus("PARKED", null);
+            setMode(TelescopeMode.PARKED, null);
             if (!redelivered) {
                 throw e;
             }
-            rabbit.convertAndSend("telescope.results",
-                    new ObservationResultDto(task.taskId(), telescopeId, taken, false, e.getMessage()));
+            publisher.publish(Routing.OBSERVATION_COMPLETED,
+                    ObservationCompleted.of(task.taskId(), telescopeId, taken, false, e.getMessage()));
         } finally {
             currentTask = null;
         }
     }
 
-    private void setStatus(String status, UUID taskId) {
-        this.status = status;
+    private void setMode(TelescopeMode mode, UUID taskId) {
+        this.mode = mode;
         try {
-            rest.postForEntity(taskingUrl + "/telescopes/{id}/status",
-                    new TelescopeStatusDto(telescopeId, status, taskId, Instant.now()), Void.class, telescopeId);
-        } catch (RestClientException e) {
-            log.warn("Could not report {} to tasking-service: {}", status, e.getMessage());
+            publisher.publish(Routing.TELESCOPE_STATUS, TelescopeStatusChanged.of(telescopeId, mode, taskId));
+        } catch (AmqpException e) {
+            log.warn("Could not publish {} status: {}", mode, e.getMessage());
         }
     }
 

@@ -10,6 +10,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 
+import common.events.TaskStatus;
+
 @DataJpaTest
 public class TaskRepositoryTest {
 
@@ -21,7 +23,7 @@ public class TaskRepositoryTest {
         TaskRecord task = new TaskRecord();
         task.setTaskId(UUID.randomUUID());
         task.setObjectId("3901001");
-        task.setStatus("QUEUED");
+        task.setStatus(TaskStatus.QUEUED);
         task.setCreatedAt(Instant.now());
         repository.save(task);
         assertTrue(repository.existsByObjectId("3901001"));

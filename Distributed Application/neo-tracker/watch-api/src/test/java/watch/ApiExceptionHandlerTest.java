@@ -7,7 +7,6 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.client.ResourceAccessException;
 
 public class ApiExceptionHandlerTest {
 
@@ -25,12 +24,5 @@ public class ApiExceptionHandlerTest {
         ResponseEntity<Map<String, String>> response = handler.badRequest(new IllegalArgumentException("Unknown level: X"));
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
         assertEquals(Map.of("error", "Unknown level: X"), response.getBody());
-    }
-
-    @Test
-    public void testUpstreamFailed() {
-        ResponseEntity<Map<String, String>> response = handler.upstreamFailed(new ResourceAccessException("down"));
-        assertEquals(HttpStatus.BAD_GATEWAY, response.getStatusCode());
-        assertEquals(Map.of("error", "Upstream service failed: down"), response.getBody());
     }
 }

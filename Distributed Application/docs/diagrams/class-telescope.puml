@@ -15,51 +15,29 @@ package telescope {
   }
   class RabbitConfig <<config>> {
     +taskQueue() : Queue
-    +messageConverter() : MessageConverter
-  }
-  class TaskMessage <<record>> {
-    UUID taskId
-    String objectId
-    String targetName
-    int priority
-    int exposures
-    double exposureSeconds
-  }
-  class ObservationResultDto <<record>> {
-    UUID taskId
-    String telescopeId
-    int exposuresTaken
-    boolean success
-    String message
-  }
-  class TelescopeStatusDto <<record>> {
-    String telescopeId
-    String status
-    UUID taskId
-    Instant updatedAt
   }
   class TelescopeWorker {
     -String telescopeId
-    -RabbitTemplate rabbit
-    -RestTemplate rest
-    -String taskingUrl
+    -EventPublisher publisher
     -double timeScale
     -double faultRate
     -double recoverySeconds
     -Random random
-    -String status
+    -TelescopeMode mode
     -UUID currentTask
     -double azimuth
     -double altitude
     +announce()
-    +onTask(TaskMessage task, boolean redelivered)
-    -setStatus(String status, UUID taskId)
+    +onTask(ObservationTask task, boolean redelivered)
+    -setMode(TelescopeMode mode, UUID taskId)
     -slewTo(String targetName)
     -pause(double seconds)
   }
 }
 
-TelescopeWorker ..> TaskMessage
-TelescopeWorker ..> ObservationResultDto
-TelescopeWorker ..> TelescopeStatusDto
+package common.messaging {
+  class EventPublisher
+}
+
+TelescopeWorker --> EventPublisher
 @enduml

@@ -17,6 +17,7 @@
     <packaging>pom</packaging>
 
     <modules>
+        <module>common</module>
         <module>ingest-service</module>
         <module>assessment-service</module>
         <module>tasking-service</module>

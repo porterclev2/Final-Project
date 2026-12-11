@@ -2,9 +2,10 @@ package watch;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -14,73 +15,79 @@ import static org.mockito.Mockito.when;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.springframework.boot.web.client.RestTemplateBuilder;
-import org.springframework.web.client.RestTemplate;
+
+import common.events.ObjectAssessed;
+import common.events.ObjectKind;
+import common.events.ObservationRequested;
+import common.events.PollRequested;
+import common.events.TaskStatus;
+import common.events.TaskStatusChanged;
+import common.events.TelescopeMode;
+import common.events.TelescopeStatusChanged;
+import common.events.ThreatLevel;
+import common.messaging.EventPublisher;
+import common.messaging.Routing;
 
 public class WatchServiceTest {
 
     ObjectViewRepository objects = mock(ObjectViewRepository.class);
+    TaskViewRepository tasks = mock(TaskViewRepository.class);
+    TelescopeViewRepository telescopes = mock(TelescopeViewRepository.class);
     WatchRuleRepository rules = mock(WatchRuleRepository.class);
     AlertRepository alerts = mock(AlertRepository.class);
-    RestTemplate rest = mock(RestTemplate.class);
-    WatchService service = service();
+    EventPublisher publisher = mock(EventPublisher.class);
+    WatchService service = new WatchService(objects, tasks, telescopes, rules, alerts, publisher);
 
-    WatchService service() {
-        RestTemplateBuilder builder = mock(RestTemplateBuilder.class);
-        when(builder.build()).thenReturn(rest);
-        return new WatchService(objects, rules, alerts, builder, "http://ingest", "http://tasking");
-    }
-
-    static ObjectView object(String id, String kind, String level, String approach, Double miss) {
+    static ObjectView object(String id, ObjectKind kind, ThreatLevel level, String approach) {
         ObjectView object = new ObjectView();
         object.setObjectId(id);
         object.setName("(" + id + ")");
         object.setKind(kind);
         object.setLevel(level);
         object.setApproachTime(approach == null ? null : Instant.parse(approach));
-        object.setMissDistanceKm(miss);
+        object.setMissDistanceKm(1.0);
         return object;
     }
 
-    static WatchRule rule(long id, String minLevel, String kind, Double maxMiss) {
+    static WatchRule rule(long id, ThreatLevel minLevel, ObjectKind kind) {
         WatchRule rule = new WatchRule();
         rule.setId(id);
         rule.setOwner("Jade");
         rule.setMinLevel(minLevel);
         rule.setKind(kind);
-        rule.setMaxMissDistanceKm(maxMiss);
         return rule;
     }
 
-    static AssessmentDto assessment(String kind, String level, Double miss) {
-        return new AssessmentDto("3901001", kind, "(2026 XA1)", Instant.parse("2026-12-11T06:42:00Z"), 97.25, miss, level,
-                "ImpactCorridorRule", "reason");
+    static ObjectAssessed assessed(ThreatLevel level) {
+        return ObjectAssessed.of("3901001", ObjectKind.ASTEROID, "(2026 XA1)", Instant.parse("2026-12-11T06:42:00Z"), 97.25,
+                312455.1, level, "ImpactCorridorRule", "reason");
     }
 
     @Test
     public void testConstructor() {
-        assertNotNull(service());
+        assertNotNull(new WatchService(objects, tasks, telescopes, rules, alerts, publisher));
     }
 
     @Test
-    public void testRequestPoll() {
+    public void testRequestPollPublishesEvent() {
         PollRequest request = new PollRequest(LocalDate.parse("2026-12-10"), LocalDate.parse("2026-12-17"));
-        UUID id = UUID.randomUUID();
-        when(rest.postForObject("http://ingest/polls", request, PollAccepted.class)).thenReturn(new PollAccepted(id));
-        assertEquals(id, service.requestPoll(request));
+        UUID pollId = service.requestPoll(request);
+        ArgumentCaptor<PollRequested> captor = ArgumentCaptor.forClass(PollRequested.class);
+        verify(publisher).publish(eq(Routing.POLL_REQUESTED), captor.capture());
+        assertEquals(pollId, captor.getValue().pollId());
+        assertEquals(request.from(), captor.getValue().from());
+        assertEquals(request.to(), captor.getValue().to());
     }
 
     @Test
     public void testRequestPollSameDayIsValid() {
-        PollRequest request = new PollRequest(LocalDate.parse("2026-12-10"), LocalDate.parse("2026-12-10"));
-        when(rest.postForObject("http://ingest/polls", request, PollAccepted.class)).thenReturn(new PollAccepted(UUID.randomUUID()));
-        assertNotNull(service.requestPoll(request));
+        LocalDate day = LocalDate.parse("2026-12-10");
+        assertNotNull(service.requestPoll(new PollRequest(day, day)));
     }
 
     @Test
@@ -90,42 +97,29 @@ public class WatchServiceTest {
         assertThrows(IllegalArgumentException.class, () -> service.requestPoll(new PollRequest(null, day)));
         assertThrows(IllegalArgumentException.class, () -> service.requestPoll(new PollRequest(day, null)));
         assertThrows(IllegalArgumentException.class, () -> service.requestPoll(null));
-        verify(rest, never()).postForObject(any(String.class), any(), any());
+        verify(publisher, never()).publish(any(), any());
     }
 
     @Test
     public void testObjectsFiltersAndSorts() {
-        ObjectView late = object("1", "ASTEROID", "HIGH", "2026-12-20T00:00:00Z", 1.0);
-        ObjectView early = object("2", "ASTEROID", "LOW", "2026-12-11T00:00:00Z", 1.0);
-        ObjectView fireball = object("3", "FIREBALL", "HIGH", "2026-12-05T00:00:00Z", null);
-        ObjectView unknown = object("4", "ASTEROID", "HIGH", null, 1.0);
+        ObjectView late = object("1", ObjectKind.ASTEROID, ThreatLevel.HIGH, "2026-12-20T00:00:00Z");
+        ObjectView early = object("2", ObjectKind.ASTEROID, ThreatLevel.LOW, "2026-12-11T00:00:00Z");
+        ObjectView fireball = object("3", ObjectKind.FIREBALL, ThreatLevel.HIGH, "2026-12-05T00:00:00Z");
+        ObjectView unknown = object("4", ObjectKind.ASTEROID, ThreatLevel.HIGH, null);
         when(objects.findAll()).thenReturn(List.of(late, unknown, early, fireball));
         assertEquals(List.of(fireball, early, late, unknown), service.objects(null, null));
-        assertEquals(List.of(fireball, late, unknown), service.objects("HIGH", null));
-        assertEquals(List.of(late, unknown), service.objects("HIGH", "ASTEROID"));
-        assertEquals(List.of(fireball), service.objects(null, "FIREBALL"));
-    }
-
-    @Test
-    public void testObjectsRejectsUnknownValues() {
-        assertThrows(IllegalArgumentException.class, () -> service.objects("BOGUS", null));
-        assertThrows(IllegalArgumentException.class, () -> service.objects(null, "COMET"));
+        assertEquals(List.of(fireball, late, unknown), service.objects(ThreatLevel.HIGH, null));
+        assertEquals(List.of(late, unknown), service.objects(ThreatLevel.HIGH, ObjectKind.ASTEROID));
+        assertEquals(List.of(fireball), service.objects(null, ObjectKind.FIREBALL));
     }
 
     @Test
     public void testObject() {
-        ObjectView object = object("3901001", "ASTEROID", "HIGH", null, 1.0);
-        TaskDto task = new TaskDto(UUID.randomUUID(), "3901001", "(3901001)", "QUEUED", null, Instant.EPOCH);
+        ObjectView object = object("3901001", ObjectKind.ASTEROID, ThreatLevel.HIGH, null);
+        List<TaskView> list = List.of(new TaskView());
         when(objects.findById("3901001")).thenReturn(Optional.of(object));
-        when(rest.getForObject("http://tasking/tasks?objectId={id}", TaskDto[].class, "3901001")).thenReturn(new TaskDto[] {task});
-        assertEquals(new ObjectDetail(object, List.of(task)), service.object("3901001"));
-    }
-
-    @Test
-    public void testObjectWithNoTaskBody() {
-        ObjectView object = object("3901004", "ASTEROID", "NONE", null, 1.0);
-        when(objects.findById("3901004")).thenReturn(Optional.of(object));
-        assertEquals(List.of(), service.object("3901004").tasks());
+        when(tasks.findByObjectId("3901001")).thenReturn(list);
+        assertEquals(new ObjectDetail(object, list), service.object("3901001"));
     }
 
     @Test
@@ -135,22 +129,26 @@ public class WatchServiceTest {
     }
 
     @Test
-    public void testRequestObservation() {
-        when(objects.findById("3901005")).thenReturn(Optional.of(object("3901005", "ASTEROID", "LOW", null, 1.0)));
+    public void testRequestObservationPublishesEvent() {
+        when(objects.findById("3901005")).thenReturn(Optional.of(object("3901005", ObjectKind.ASTEROID, ThreatLevel.LOW, null)));
         service.requestObservation("3901005");
-        verify(rest).postForEntity("http://tasking/observations", Map.of("objectId", "3901005", "targetName", "(3901005)"), Void.class);
+        ArgumentCaptor<ObservationRequested> captor = ArgumentCaptor.forClass(ObservationRequested.class);
+        verify(publisher).publish(eq(Routing.OBSERVATION_REQUESTED), captor.capture());
+        assertEquals("3901005", captor.getValue().objectId());
+        assertEquals("(3901005)", captor.getValue().targetName());
+        assertEquals("analyst", captor.getValue().requestedBy());
     }
 
     @Test
     public void testRequestObservationUnknown() {
         when(objects.findById("missing")).thenReturn(Optional.empty());
         assertThrows(NotFoundException.class, () -> service.requestObservation("missing"));
-        verify(rest, never()).postForEntity(any(String.class), any(), any());
+        verify(publisher, never()).publish(any(), any());
     }
 
     @Test
     public void testRules() {
-        List<WatchRule> all = List.of(rule(1, "HIGH", null, null));
+        List<WatchRule> all = List.of(rule(1, ThreatLevel.HIGH, null));
         when(rules.findAll()).thenReturn(all);
         assertEquals(all, service.rules());
     }
@@ -160,10 +158,10 @@ public class WatchServiceTest {
         when(rules.save(any(WatchRule.class))).thenAnswer(call -> call.getArgument(0));
         WatchRule saved = service.addRule(new WatchRuleRequest("Jade", "ELEVATED", "ASTEROID", 1922000.0));
         assertEquals("Jade", saved.getOwner());
-        assertEquals("ELEVATED", saved.getMinLevel());
-        assertEquals("ASTEROID", saved.getKind());
+        assertEquals(ThreatLevel.ELEVATED, saved.getMinLevel());
+        assertEquals(ObjectKind.ASTEROID, saved.getKind());
         assertEquals(1922000.0, saved.getMaxMissDistanceKm());
-        assertEquals(null, service.addRule(new WatchRuleRequest("Kyle", "HIGH", null, null)).getKind());
+        assertNull(service.addRule(new WatchRuleRequest("Kyle", "HIGH", null, null)).getKind());
     }
 
     @Test
@@ -201,95 +199,115 @@ public class WatchServiceTest {
 
     @Test
     public void testTasks() {
-        TaskDto task = new TaskDto(UUID.randomUUID(), "1", "x", "QUEUED", null, Instant.EPOCH);
-        when(rest.getForObject("http://tasking/tasks", TaskDto[].class)).thenReturn(new TaskDto[] {task});
-        when(rest.getForObject("http://tasking/tasks?status={status}", TaskDto[].class, "QUEUED")).thenReturn(new TaskDto[] {task});
-        assertEquals(List.of(task), service.tasks(null));
-        assertEquals(List.of(task), service.tasks("QUEUED"));
+        List<TaskView> all = List.of(new TaskView(), new TaskView());
+        List<TaskView> queued = List.of(new TaskView());
+        when(tasks.findAll()).thenReturn(all);
+        when(tasks.findByStatus(TaskStatus.QUEUED)).thenReturn(queued);
+        assertEquals(all, service.tasks(null));
+        assertEquals(queued, service.tasks(TaskStatus.QUEUED));
     }
 
     @Test
-    public void testTasksRejectsUnknownStatus() {
-        assertThrows(IllegalArgumentException.class, () -> service.tasks("BOGUS"));
-    }
-
-    @Test
-    public void testTelescopes() {
-        TelescopeDto scope = new TelescopeDto("scope-1", "PARKED", null, Instant.EPOCH);
-        when(rest.getForObject("http://tasking/telescopes", TelescopeDto[].class)).thenReturn(new TelescopeDto[] {scope});
-        assertEquals(List.of(scope), service.telescopes());
+    public void testTelescopesSortedById() {
+        TelescopeView two = new TelescopeView();
+        two.setTelescopeId("scope-2");
+        TelescopeView one = new TelescopeView();
+        one.setTelescopeId("scope-1");
+        when(telescopes.findAll()).thenReturn(List.of(two, one));
+        assertEquals(List.of(one, two), service.telescopes());
     }
 
     @Test
     public void testRecordAssessmentCreatesObject() {
         when(objects.findById("3901001")).thenReturn(Optional.empty());
-        service.recordAssessment(assessment("ASTEROID", "HIGH", 312455.1));
+        ObjectAssessed event = assessed(ThreatLevel.HIGH);
+        service.recordAssessment(event);
         ArgumentCaptor<ObjectView> saved = ArgumentCaptor.forClass(ObjectView.class);
         verify(objects).save(saved.capture());
         ObjectView object = saved.getValue();
         assertEquals("3901001", object.getObjectId());
-        assertEquals("ASTEROID", object.getKind());
+        assertEquals(ObjectKind.ASTEROID, object.getKind());
         assertEquals("(2026 XA1)", object.getName());
         assertEquals(Instant.parse("2026-12-11T06:42:00Z"), object.getApproachTime());
         assertEquals(97.25, object.getDiameterMeters());
         assertEquals(312455.1, object.getMissDistanceKm());
-        assertEquals("HIGH", object.getLevel());
+        assertEquals(ThreatLevel.HIGH, object.getLevel());
         assertEquals("ImpactCorridorRule", object.getRule());
         assertEquals("reason", object.getReason());
-        assertNotNull(object.getUpdatedAt());
+        assertEquals(event.occurredAt(), object.getUpdatedAt());
     }
 
     @Test
     public void testRecordAssessmentUpdatesExistingObject() {
-        ObjectView existing = object("3901001", "ASTEROID", "LOW", null, 1.0);
+        ObjectView existing = object("3901001", ObjectKind.ASTEROID, ThreatLevel.LOW, null);
         when(objects.findById("3901001")).thenReturn(Optional.of(existing));
-        service.recordAssessment(assessment("ASTEROID", "HIGH", 312455.1));
-        assertEquals("HIGH", existing.getLevel());
+        service.recordAssessment(assessed(ThreatLevel.HIGH));
+        assertEquals(ThreatLevel.HIGH, existing.getLevel());
         verify(objects).save(existing);
     }
 
     @Test
-    public void testRecordAssessmentCreatesAlertForMatchingRule() {
+    public void testRecordAssessmentCreatesAlertsForMatchingRules() {
         when(objects.findById("3901001")).thenReturn(Optional.empty());
-        when(rules.findAll()).thenReturn(List.of(rule(1, "ELEVATED", "ASTEROID", 1922000.0)));
-        service.recordAssessment(assessment("ASTEROID", "HIGH", 312455.1));
+        when(rules.findAll()).thenReturn(List.of(rule(1, ThreatLevel.HIGH, null), rule(2, ThreatLevel.ELEVATED, ObjectKind.FIREBALL),
+                rule(3, ThreatLevel.ELEVATED, ObjectKind.ASTEROID)));
+        service.recordAssessment(assessed(ThreatLevel.ELEVATED));
         ArgumentCaptor<Alert> saved = ArgumentCaptor.forClass(Alert.class);
-        verify(alerts).save(saved.capture());
+        verify(alerts, times(1)).save(saved.capture());
         Alert alert = saved.getValue();
-        assertEquals(1L, alert.getRuleId());
+        assertEquals(3L, alert.getRuleId());
         assertEquals("Jade", alert.getOwner());
         assertEquals("3901001", alert.getObjectId());
         assertEquals("(2026 XA1)", alert.getObjectName());
-        assertEquals("HIGH", alert.getLevel());
+        assertEquals(ThreatLevel.ELEVATED, alert.getLevel());
         assertNotNull(alert.getCreatedAt());
     }
 
     @Test
     public void testRecordAssessmentSkipsExistingAlert() {
         when(objects.findById("3901001")).thenReturn(Optional.empty());
-        when(rules.findAll()).thenReturn(List.of(rule(1, "LOW", null, null)));
+        when(rules.findAll()).thenReturn(List.of(rule(1, ThreatLevel.LOW, null)));
         when(alerts.existsByRuleIdAndObjectId(1L, "3901001")).thenReturn(true);
-        service.recordAssessment(assessment("ASTEROID", "HIGH", 312455.1));
+        service.recordAssessment(assessed(ThreatLevel.HIGH));
         verify(alerts, never()).save(any());
     }
 
     @Test
-    public void testRuleMatching() {
-        when(objects.findById("3901001")).thenReturn(Optional.empty());
-        when(rules.findAll()).thenReturn(List.of(rule(1, "HIGH", null, null), rule(2, "ELEVATED", "FIREBALL", null),
-                rule(3, "LOW", null, 100000.0), rule(4, "NONE", null, null), rule(5, "ELEVATED", "ASTEROID", null)));
-        service.recordAssessment(assessment("ASTEROID", "ELEVATED", 312455.1));
-        ArgumentCaptor<Alert> saved = ArgumentCaptor.forClass(Alert.class);
-        verify(alerts, times(2)).save(saved.capture());
-        assertEquals(List.of(4L, 5L), saved.getAllValues().stream().map(Alert::getRuleId).toList());
+    public void testRecordTaskUpserts() {
+        UUID id = UUID.randomUUID();
+        when(tasks.findById(id)).thenReturn(Optional.empty());
+        TaskStatusChanged event = TaskStatusChanged.of(id, "3901001", "(2026 XA1)", TaskStatus.IN_PROGRESS, "scope-1");
+        service.recordTask(event);
+        ArgumentCaptor<TaskView> saved = ArgumentCaptor.forClass(TaskView.class);
+        verify(tasks).save(saved.capture());
+        TaskView task = saved.getValue();
+        assertEquals(id, task.getTaskId());
+        assertEquals("3901001", task.getObjectId());
+        assertEquals("(2026 XA1)", task.getTargetName());
+        assertEquals(TaskStatus.IN_PROGRESS, task.getStatus());
+        assertEquals("scope-1", task.getTelescopeId());
+        assertEquals(event.occurredAt(), task.getUpdatedAt());
+        when(tasks.findById(id)).thenReturn(Optional.of(task));
+        service.recordTask(TaskStatusChanged.of(id, "3901001", "(2026 XA1)", TaskStatus.COMPLETED, "scope-1"));
+        assertEquals(TaskStatus.COMPLETED, task.getStatus());
     }
 
     @Test
-    public void testRuleWithMaxMissDistanceNeedsDistance() {
-        when(objects.findById("3901001")).thenReturn(Optional.empty());
-        when(rules.findAll()).thenReturn(List.of(rule(1, "NONE", null, 1.0e9)));
-        service.recordAssessment(assessment("FIREBALL", "ELEVATED", null));
-        verify(alerts, never()).save(any());
-        assertTrue(service.alerts().isEmpty());
+    public void testRecordTelescopeUpserts() {
+        when(telescopes.findById("scope-1")).thenReturn(Optional.empty());
+        UUID task = UUID.randomUUID();
+        TelescopeStatusChanged event = TelescopeStatusChanged.of("scope-1", TelescopeMode.EXPOSING, task);
+        service.recordTelescope(event);
+        ArgumentCaptor<TelescopeView> saved = ArgumentCaptor.forClass(TelescopeView.class);
+        verify(telescopes).save(saved.capture());
+        TelescopeView telescope = saved.getValue();
+        assertEquals("scope-1", telescope.getTelescopeId());
+        assertEquals(TelescopeMode.EXPOSING, telescope.getMode());
+        assertEquals(task, telescope.getTaskId());
+        assertEquals(event.occurredAt(), telescope.getUpdatedAt());
+        when(telescopes.findById("scope-1")).thenReturn(Optional.of(telescope));
+        service.recordTelescope(TelescopeStatusChanged.of("scope-1", TelescopeMode.PARKED, null));
+        assertEquals(TelescopeMode.PARKED, telescope.getMode());
+        assertNull(telescope.getTaskId());
     }
 }

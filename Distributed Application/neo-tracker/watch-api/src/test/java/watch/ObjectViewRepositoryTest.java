@@ -7,6 +7,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 
+import common.events.ThreatLevel;
+
 @DataJpaTest
 public class ObjectViewRepositoryTest {
 
@@ -17,9 +19,9 @@ public class ObjectViewRepositoryTest {
     public void testSaveAndFindById() {
         ObjectView object = new ObjectView();
         object.setObjectId("3901001");
-        object.setLevel("HIGH");
+        object.setLevel(ThreatLevel.HIGH);
         repository.save(object);
-        assertEquals("HIGH", repository.findById("3901001").get().getLevel());
+        assertEquals(ThreatLevel.HIGH, repository.findById("3901001").get().getLevel());
         assertTrue(repository.findById("missing").isEmpty());
     }
 }

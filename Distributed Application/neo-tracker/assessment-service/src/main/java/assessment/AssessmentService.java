@@ -2,85 +2,79 @@ package assessment;
 
 import java.time.Instant;
 
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.web.client.RestTemplateBuilder;
 import org.springframework.stereotype.Service;
-import org.springframework.web.client.RestTemplate;
+
+import common.events.ObjectDetected;
+import common.events.ObjectKind;
+import common.events.ThreatLevel;
+import common.messaging.EventPublisher;
+import common.messaging.Routing;
 
 @Service
 public class AssessmentService {
 
     private final AssessmentRepository repository;
-    private final RestTemplate rest;
-    private final String taskingUrl;
-    private final String watchUrl;
+    private final EventPublisher publisher;
 
-    public AssessmentService(AssessmentRepository repository, RestTemplateBuilder builder,
-            @Value("${assessment.tasking-url}") String taskingUrl, @Value("${assessment.watch-url}") String watchUrl) {
+    public AssessmentService(AssessmentRepository repository, EventPublisher publisher) {
         this.repository = repository;
-        this.rest = builder.build();
-        this.taskingUrl = taskingUrl;
-        this.watchUrl = watchUrl;
+        this.publisher = publisher;
     }
 
-    public Assessment assess(DetectedObjectDto dto) {
-        String level;
+    public Assessment assess(ObjectDetected event) {
+        ThreatLevel level;
         String rule;
         String reason;
-        Double miss = dto.missDistanceKm();
-        Double diameter = dto.diameterMeters();
-        if ("FIREBALL".equals(dto.kind())) {
+        Double miss = event.missDistanceKm();
+        Double diameter = event.diameterMeters();
+        if (event.kind() == ObjectKind.FIREBALL) {
             rule = "FireballEnergyRule";
-            Double energy = dto.impactEnergyKt();
+            Double energy = event.impactEnergyKt();
             if (energy != null && energy >= 1.0) {
-                level = "ELEVATED";
+                level = ThreatLevel.ELEVATED;
                 reason = "Impact energy of " + energy + " kt is at least 1 kt";
             } else {
-                level = "LOW";
+                level = ThreatLevel.LOW;
                 reason = energy == null ? "No impact energy was reported" : "Impact energy of " + energy + " kt is below 1 kt";
             }
         } else if (miss != null && miss < 384400 && diameter != null && diameter >= 50) {
-            level = "HIGH";
+            level = ThreatLevel.HIGH;
             rule = "ImpactCorridorRule";
             reason = "Passes " + Math.round(miss) + " km away, inside 1 lunar distance, and is " + Math.round(diameter) + " m wide";
-        } else if (dto.hazardous()) {
-            level = "ELEVATED";
+        } else if (event.hazardous()) {
+            level = ThreatLevel.ELEVATED;
             rule = "HazardousAsteroidRule";
             reason = "NASA flags it as a potentially hazardous asteroid";
         } else if (miss != null && miss < 1922000) {
-            level = "ELEVATED";
+            level = ThreatLevel.ELEVATED;
             rule = "CloseApproachRule";
             reason = "Passes " + Math.round(miss) + " km away, inside 5 lunar distances";
         } else if (miss != null && miss > 7479894) {
-            level = "NONE";
+            level = ThreatLevel.NONE;
             rule = "DistantObjectRule";
             reason = "Passes " + Math.round(miss) + " km away, farther than 0.05 AU";
         } else {
-            level = "LOW";
+            level = ThreatLevel.LOW;
             rule = "DefaultRule";
             reason = "No other rule applies";
         }
 
         Assessment assessment = new Assessment();
-        assessment.setObjectId(dto.objectId());
-        assessment.setKind(dto.kind());
-        assessment.setName(dto.name());
-        assessment.setApproachTime(dto.approachTime());
+        assessment.setObjectId(event.objectId());
+        assessment.setKind(event.kind());
+        assessment.setName(event.name());
+        assessment.setApproachTime(event.approachTime());
         assessment.setDiameterMeters(diameter);
         assessment.setMissDistanceKm(miss);
-        assessment.setVelocityKps(dto.velocityKps());
-        assessment.setHazardous(dto.hazardous());
-        assessment.setImpactEnergyKt(dto.impactEnergyKt());
+        assessment.setVelocityKps(event.velocityKps());
+        assessment.setHazardous(event.hazardous());
+        assessment.setImpactEnergyKt(event.impactEnergyKt());
         assessment.setLevel(level);
         assessment.setRule(rule);
         assessment.setReason(reason);
         assessment.setAssessedAt(Instant.now());
         repository.save(assessment);
-
-        AssessmentDto result = new AssessmentDto(dto.objectId(), dto.kind(), dto.name(), dto.approachTime(), diameter, miss,
-                level, rule, reason);
-        rest.postForEntity(taskingUrl + "/assessments", result, Void.class);
-        rest.postForEntity(watchUrl + "/internal/assessments", result, Void.class);
+        publisher.publish(Routing.OBJECT_ASSESSED, assessment.toEvent());
         return assessment;
     }
 }

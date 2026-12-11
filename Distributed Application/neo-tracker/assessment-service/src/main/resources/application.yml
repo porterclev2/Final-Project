@@ -7,6 +7,3 @@ spring:
     hibernate:
       ddl-auto: update
     open-in-view: false
-assessment:
-  tasking-url: ${TASKING_URL:http://localhost:8083}
-  watch-url: ${WATCH_URL:http://localhost:8080}

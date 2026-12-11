@@ -8,6 +8,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 
+import common.events.ThreatLevel;
+
 @DataJpaTest
 public class WatchRuleRepositoryTest {
 
@@ -18,7 +20,7 @@ public class WatchRuleRepositoryTest {
     public void testSaveGeneratesId() {
         WatchRule rule = new WatchRule();
         rule.setOwner("Jade");
-        rule.setMinLevel("ELEVATED");
+        rule.setMinLevel(ThreatLevel.ELEVATED);
         WatchRule saved = repository.save(rule);
         assertNotNull(saved.getId());
         assertEquals("Jade", repository.findById(saved.getId()).get().getOwner());

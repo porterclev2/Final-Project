@@ -7,22 +7,23 @@ autonumber
 actor Analyst
 participant WatchController as WC
 participant WatchService as WS
-participant IngestController as IC
+queue "RabbitMQ\nneo.events" as MQ
+participant PollRequestedListener as PH
 participant IngestService as IS
 boundary "JPL Fireball API" as API
-participant AssessmentController as AC
+participant ObjectDetectedListener as DH
 participant AssessmentService as AS
 database "assessment DB" as ADB
-participant TaskingController as TC
 
 Analyst -> WC : POST /api/polls {from, to}
 WC -> WS : requestPoll(request)
-WS -> IC : POST /polls {from, to}
-IC ->> IS : poll(from, to) on a background thread
-IC --> WS : 202 Accepted {pollId}
+WS -> MQ : publish poll.requested\nPollRequested
 WS --> WC : pollId
 WC --> Analyst : 202 Accepted {pollId}
 note over IS : pollUpcomingWeek() runs the same poll\nevery hour for today + 7 days
+MQ -> PH : PollRequested
+PH -> PH : skip if eventId was processed
+PH -> IS : poll(pollId, from, to)
 IS -> IS : pollFireballs(from, to)
 alt offline
   IS -> IS : readOffline("offline/fireballs.json")
@@ -30,15 +31,17 @@ else online
   IS -> API : GET /fireball.api?date-min&date-max
   API --> IS : JSON
 end
-IS -> IS : walk Map<String, Object>,\nbuild DetectedObjectDto
+IS -> IS : walk Map<String, Object>,\nbuild ObjectDetected
 note over IS : A failed feed is logged and skipped;\nthe other feed still runs
 IS -> IS : skip objectIds already seen
 loop each new object
-  IS -> AC : POST /assessments DetectedObjectDto
-  AC -> AS : assess(dto)
+  IS -> MQ : publish object.detected\nObjectDetected
+  MQ -> DH : ObjectDetected
+  DH -> DH : skip if eventId was processed
+  DH -> AS : assess(event)
   AS -> AS : if/else on kind, impact energy, miss distance,\ndiameter and hazardous flag
   AS -> ADB : save(Assessment)
-  AS -> TC : POST /assessments AssessmentDto\n(UC-006)
-  AS -> WC : POST /internal/assessments AssessmentDto\n(UC-003, UC-005)
+  AS -> MQ : publish object.assessed\nObjectAssessed
+  note right : tasking-service (UC-006) and watch-api\n(UC-003, UC-005) each have their own queue
 end
 @enduml

@@ -6,16 +6,56 @@ skinparam legendBackgroundColor #FFFFFF
 left to right direction
 title Messaging
 
+component "watch-api" as W
+component "ingest-service" as I
+component "assessment-service" as A
 component "tasking-service" as T
 component "telescope-node\n(scope-1, scope-2)" as N
 
 node "RabbitMQ" {
+  rectangle "neo.events\n(topic exchange)" as EX
+  rectangle "neo.dlx\n(direct exchange)" as DLX
+  queue "ingest.poll-requested" as Q1
+  queue "assessment.object-detected" as Q2
+  queue "tasking.object-assessed" as Q3
+  queue "tasking.observation-requested" as Q4
+  queue "tasking.observation-started" as Q5
+  queue "tasking.observation-completed" as Q6
+  queue "watch.object-assessed" as Q7
+  queue "watch.task-status" as Q8
+  queue "watch.telescope-status" as Q9
   queue "telescope.tasks\n(x-max-priority 10)" as TQ
-  queue "telescope.results" as RQ
+  queue "neo.dead-letter" as DLQ
 }
 
-T --> TQ : TaskMessage
+W --> EX : poll.requested\nobservation.requested
+I --> EX : object.detected
+A --> EX : object.assessed
+T --> EX : task.status
+N --> EX : observation.started\nobservation.completed\ntelescope.status
+T --> TQ : ObservationTask\n(priority)
 TQ --> N : competing consumers,\nprefetch 1
-N --> RQ : ObservationResultDto
-RQ --> T : @RabbitListener
+EX --> Q1 : poll.requested
+Q1 --> I
+EX --> Q2 : object.detected
+Q2 --> A
+EX --> Q3 : object.assessed
+Q3 --> T
+EX --> Q4 : observation.requested
+Q4 --> T
+EX --> Q5 : observation.started
+Q5 --> T
+EX --> Q6 : observation.completed
+Q6 --> T
+EX --> Q7 : object.assessed
+Q7 --> W
+EX --> Q8 : task.status
+Q8 --> W
+EX --> Q9 : telescope.status
+Q9 --> W
+DLX --> DLQ
+note bottom of DLX
+Every event queue dead-letters
+rejected messages to neo.dlx
+end note
 @enduml

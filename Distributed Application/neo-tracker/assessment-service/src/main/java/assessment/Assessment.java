@@ -2,7 +2,12 @@ package assessment;
 
 import java.time.Instant;
 
+import common.events.ObjectAssessed;
+import common.events.ObjectKind;
+import common.events.ThreatLevel;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 
 @Entity
@@ -10,7 +15,8 @@ public class Assessment {
 
     @Id
     private String objectId;
-    private String kind;
+    @Enumerated(EnumType.STRING)
+    private ObjectKind kind;
     private String name;
     private Instant approachTime;
     private Double diameterMeters;
@@ -18,7 +24,8 @@ public class Assessment {
     private Double velocityKps;
     private boolean hazardous;
     private Double impactEnergyKt;
-    private String level;
+    @Enumerated(EnumType.STRING)
+    private ThreatLevel level;
     private String rule;
     private String reason;
     private Instant assessedAt;
@@ -31,11 +38,11 @@ public class Assessment {
         this.objectId = objectId;
     }
 
-    public String getKind() {
+    public ObjectKind getKind() {
         return kind;
     }
 
-    public void setKind(String kind) {
+    public void setKind(ObjectKind kind) {
         this.kind = kind;
     }
 
@@ -95,11 +102,11 @@ public class Assessment {
         this.impactEnergyKt = impactEnergyKt;
     }
 
-    public String getLevel() {
+    public ThreatLevel getLevel() {
         return level;
     }
 
-    public void setLevel(String level) {
+    public void setLevel(ThreatLevel level) {
         this.level = level;
     }
 
@@ -125,5 +132,9 @@ public class Assessment {
 
     public void setAssessedAt(Instant assessedAt) {
         this.assessedAt = assessedAt;
+    }
+
+    public ObjectAssessed toEvent() {
+        return ObjectAssessed.of(objectId, kind, name, approachTime, diameterMeters, missDistanceKm, level, rule, reason);
     }
 }

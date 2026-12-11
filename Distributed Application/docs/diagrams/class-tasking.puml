@@ -12,61 +12,15 @@ package tasking {
   class TaskingApplication {
     +{static} main(String[] args)
   }
-  class TaskingController <<controller>> {
-    -TaskingService service
-    +onAssessment(AssessmentDto dto) : ResponseEntity<Void>
-    +requestObservation(ObservationRequestDto dto) : ResponseEntity<Void>
-    +updateTelescope(String id, TelescopeStatusDto dto) : ResponseEntity<Void>
-    +tasks(String status, String objectId) : List<TaskRecord>
-    +telescopes() : Collection<TelescopeStatusDto>
-  }
-  class AssessmentDto <<record>> {
-    String objectId
-    String kind
-    String name
-    Instant approachTime
-    Double diameterMeters
-    Double missDistanceKm
-    String level
-    String rule
-    String reason
-  }
-  class ObservationRequestDto <<record>> {
-    String objectId
-    String targetName
-  }
-  class TaskMessage <<record>> {
-    UUID taskId
-    String objectId
-    String targetName
-    int priority
-    int exposures
-    double exposureSeconds
-  }
-  class ObservationResultDto <<record>> {
-    UUID taskId
-    String telescopeId
-    int exposuresTaken
-    boolean success
-    String message
-  }
-  class TelescopeStatusDto <<record>> {
-    String telescopeId
-    String status
-    UUID taskId
-    Instant updatedAt
-  }
   class TaskingService {
     -TaskRepository repository
-    -RabbitTemplate rabbit
-    -Map<String, TelescopeStatusDto> telescopes
-    +planFor(AssessmentDto dto)
-    +requestObservation(String objectId, String targetName)
-    +onResult(ObservationResultDto result)
-    +updateTelescope(TelescopeStatusDto status)
-    +tasks(String status, String objectId) : List<TaskRecord>
-    +telescopes() : Collection<TelescopeStatusDto>
+    -EventPublisher publisher
+    +onAssessed(ObjectAssessed event)
+    +onRequested(ObservationRequested event)
+    +onStarted(ObservationStarted event)
+    +onCompleted(ObservationCompleted event)
     -dispatch(String objectId, String targetName, int priority, int exposures, double exposureSeconds)
+    -publishStatus(TaskRecord task)
   }
   class TaskRecord <<entity>> {
     -UUID taskId
@@ -75,12 +29,13 @@ package tasking {
     -int priority
     -int exposures
     -double exposureSeconds
-    -String status
+    -TaskStatus status
     -String telescopeId
     -int exposuresTaken
     -Instant createdAt
     -Instant updatedAt
     +getters and setters
+    +toTask() : ObservationTask
   }
   interface TaskRepository <<repository>> {
     JpaRepository<TaskRecord, UUID>
@@ -88,17 +43,46 @@ package tasking {
   }
   class RabbitConfig <<config>> {
     +taskQueue() : Queue
-    +resultQueue() : Queue
-    +messageConverter() : MessageConverter
+    +objectAssessedQueue() : Queue
+    +observationRequestedQueue() : Queue
+    +observationStartedQueue() : Queue
+    +observationCompletedQueue() : Queue
+    +bindings(TopicExchange exchange) : Declarables
   }
 }
 
-TaskingController --> TaskingService
-TaskingController ..> AssessmentDto
-TaskingController ..> ObservationRequestDto
-TaskingService ..> TaskMessage
-TaskingService ..> ObservationResultDto
-TaskingService ..> TelescopeStatusDto
+package tasking.messaging {
+  class ObjectAssessedListener {
+    -TaskingService service
+    -Set<UUID> processed
+    +onObjectAssessed(ObjectAssessed event)
+  }
+  class ObservationRequestedListener {
+    -TaskingService service
+    -Set<UUID> processed
+    +onObservationRequested(ObservationRequested event)
+  }
+  class ObservationStartedListener {
+    -TaskingService service
+    -Set<UUID> processed
+    +onObservationStarted(ObservationStarted event)
+  }
+  class ObservationCompletedListener {
+    -TaskingService service
+    -Set<UUID> processed
+    +onObservationCompleted(ObservationCompleted event)
+  }
+}
+
+package common.messaging {
+  class EventPublisher
+}
+
 TaskingService --> TaskRepository
 TaskRepository ..> TaskRecord
+TaskingService --> EventPublisher
+ObjectAssessedListener --> TaskingService
+ObservationRequestedListener --> TaskingService
+ObservationStartedListener --> TaskingService
+ObservationCompletedListener --> TaskingService
 @enduml

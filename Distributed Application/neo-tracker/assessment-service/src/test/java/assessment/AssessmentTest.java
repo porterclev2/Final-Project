@@ -9,6 +9,10 @@ import java.time.Instant;
 
 import org.junit.jupiter.api.Test;
 
+import common.events.ObjectAssessed;
+import common.events.ObjectKind;
+import common.events.ThreatLevel;
+
 public class AssessmentTest {
 
     Assessment assessment = new Assessment();
@@ -27,8 +31,8 @@ public class AssessmentTest {
 
     @Test
     public void testKind() {
-        assessment.setKind("ASTEROID");
-        assertEquals("ASTEROID", assessment.getKind());
+        assessment.setKind(ObjectKind.ASTEROID);
+        assertEquals(ObjectKind.ASTEROID, assessment.getKind());
     }
 
     @Test
@@ -76,8 +80,8 @@ public class AssessmentTest {
 
     @Test
     public void testLevel() {
-        assessment.setLevel("HIGH");
-        assertEquals("HIGH", assessment.getLevel());
+        assessment.setLevel(ThreatLevel.HIGH);
+        assertEquals(ThreatLevel.HIGH, assessment.getLevel());
     }
 
     @Test
@@ -97,5 +101,22 @@ public class AssessmentTest {
         Instant now = Instant.now();
         assessment.setAssessedAt(now);
         assertEquals(now, assessment.getAssessedAt());
+    }
+
+    @Test
+    public void testToEvent() {
+        Instant when = Instant.parse("2026-12-11T06:42:00Z");
+        assessment.setObjectId("3901001");
+        assessment.setKind(ObjectKind.ASTEROID);
+        assessment.setName("(2026 XA1)");
+        assessment.setApproachTime(when);
+        assessment.setDiameterMeters(97.25);
+        assessment.setMissDistanceKm(312455.1);
+        assessment.setLevel(ThreatLevel.HIGH);
+        assessment.setRule("ImpactCorridorRule");
+        assessment.setReason("close");
+        ObjectAssessed event = assessment.toEvent();
+        assertEquals(new ObjectAssessed(event.eventId(), event.occurredAt(), "3901001", ObjectKind.ASTEROID, "(2026 XA1)", when,
+                97.25, 312455.1, ThreatLevel.HIGH, "ImpactCorridorRule", "close"), event);
     }
 }

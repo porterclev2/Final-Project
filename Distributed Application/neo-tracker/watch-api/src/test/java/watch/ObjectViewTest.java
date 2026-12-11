@@ -7,6 +7,9 @@ import java.time.Instant;
 
 import org.junit.jupiter.api.Test;
 
+import common.events.ObjectKind;
+import common.events.ThreatLevel;
+
 public class ObjectViewTest {
 
     ObjectView objectView = new ObjectView();
@@ -33,8 +36,8 @@ public class ObjectViewTest {
 
     @Test
     public void testKind() {
-        objectView.setKind("ASTEROID");
-        assertEquals("ASTEROID", objectView.getKind());
+        objectView.setKind(ObjectKind.ASTEROID);
+        assertEquals(ObjectKind.ASTEROID, objectView.getKind());
     }
 
     @Test
@@ -63,8 +66,8 @@ public class ObjectViewTest {
 
     @Test
     public void testLevel() {
-        objectView.setLevel("HIGH");
-        assertEquals("HIGH", objectView.getLevel());
+        objectView.setLevel(ThreatLevel.HIGH);
+        assertEquals(ThreatLevel.HIGH, objectView.getLevel());
     }
 
     @Test

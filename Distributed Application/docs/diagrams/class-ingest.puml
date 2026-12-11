@@ -13,46 +13,38 @@ package ingest {
   class IngestApplication {
     +{static} main(String[] args)
   }
-  class IngestController <<controller>> {
-    -IngestService service
-    +poll(PollRequest request) : ResponseEntity<PollAccepted>
-  }
-  class PollRequest <<record>> {
-    LocalDate from
-    LocalDate to
-  }
-  class PollAccepted <<record>> {
-    UUID pollId
-  }
-  class DetectedObjectDto <<record>> {
-    String objectId
-    String kind
-    String name
-    Instant approachTime
-    Double diameterMeters
-    Double missDistanceKm
-    Double velocityKps
-    boolean hazardous
-    Double impactEnergyKt
-  }
   class IngestService {
     -RestTemplate rest
     -String neoWsUrl
     -String fireballUrl
     -String apiKey
     -boolean offline
-    -String assessmentUrl
+    -EventPublisher publisher
     -Set<String> seen
-    +poll(LocalDate from, LocalDate to) : int
+    +poll(UUID pollId, LocalDate from, LocalDate to) : int
     +pollUpcomingWeek()
-    -pollNeoWs(LocalDate from, LocalDate to) : List<DetectedObjectDto>
-    -pollFireballs(LocalDate from, LocalDate to) : List<DetectedObjectDto>
+    -pollNeoWs(LocalDate from, LocalDate to) : List<ObjectDetected>
+    -pollFireballs(LocalDate from, LocalDate to) : List<ObjectDetected>
     -readOffline(String resource) : String
+  }
+  class RabbitConfig <<config>> {
+    +pollRequestedQueue() : Queue
+    +pollRequestedBinding(Queue queue, TopicExchange exchange) : Binding
   }
 }
 
-IngestController --> IngestService
-IngestController ..> PollRequest
-IngestController ..> PollAccepted
-IngestService ..> DetectedObjectDto
+package ingest.messaging {
+  class PollRequestedListener {
+    -IngestService service
+    -Set<UUID> processed
+    +onPollRequested(PollRequested event)
+  }
+}
+
+package common.messaging {
+  class EventPublisher
+}
+
+PollRequestedListener --> IngestService
+IngestService --> EventPublisher
 @enduml

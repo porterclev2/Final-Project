@@ -7,6 +7,8 @@ import java.time.Instant;
 
 import org.junit.jupiter.api.Test;
 
+import common.events.ThreatLevel;
+
 public class AlertTest {
 
     Alert alert = new Alert();
@@ -54,8 +56,8 @@ public class AlertTest {
 
     @Test
     public void testLevel() {
-        alert.setLevel("HIGH");
-        assertEquals("HIGH", alert.getLevel());
+        alert.setLevel(ThreatLevel.HIGH);
+        assertEquals(ThreatLevel.HIGH, alert.getLevel());
     }
 
     @Test
